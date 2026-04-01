@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:pip/pip.dart';
+import 'package:android_pip/android_pip.dart';
+import 'package:android_pip/actions/pip_action.dart';
 import 'mobile_player_controls.dart';
 import 'pc_player_controls.dart';
 import 'video_player_surface.dart';
@@ -138,7 +139,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   final ValueNotifier<double> _playbackSpeed = ValueNotifier<double>(1.0);
   bool _playerDisposed = false;
   VoidCallback? _exitWebFullscreenCallback;
-  final Pip _pip = Pip();
+  late final AndroidPIP _pipController;
   bool _isPipMode = false;
 
   @override
@@ -147,9 +148,42 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     WidgetsBinding.instance.addObserver(this);
     _currentUrl = widget.url;
     _currentHeaders = widget.headers;
+    
+    // 初始化 AndroidPIP 控制器
+    _pipController = AndroidPIP(
+      onPipEntered: () {
+        debugPrint('PiP entered');
+        if (mounted) {
+          setState(() => _isPipMode = true);
+          widget.onPipModeChanged?.call(true);
+        }
+      },
+      onPipExited: () {
+        debugPrint('PiP exited');
+        if (mounted) {
+          setState(() => _isPipMode = false);
+          widget.onPipModeChanged?.call(false);
+        }
+      },
+      onPipMaximised: () {
+        debugPrint('PiP maximised');
+        if (mounted) {
+          setState(() => _isPipMode = false);
+          widget.onPipModeChanged?.call(false);
+        }
+      },
+      onPipAction: (action) {
+        debugPrint('PiP action: $action');
+        // 处理播放/暂停操作
+        if (action == PipAction.play) {
+          _player?.play();
+        } else if (action == PipAction.pause) {
+          _player?.pause();
+        }
+      },
+    );
+    
     _initializePlayer();
-    _setupPip();
-    _registerPipObserver();
     widget.onControllerCreated?.call(VideoPlayerWidgetController._(this));
   }
 
@@ -354,64 +388,25 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     _exitWebFullscreenCallback?.call();
   }
 
-  void _setupPip() {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      return;
-    }
-    _pip.setup(const PipOptions(
-      autoEnterEnabled: true,
-      aspectRatioX: 16,
-      aspectRatioY: 9,
-      preferredContentWidth: 480,
-      preferredContentHeight: 270,
-      controlStyle: 2,
-    ));
-  }
-
-  void _registerPipObserver() {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      return;
-    }
-    _pip.registerStateChangedObserver(PipStateChangedObserver(
-      onPipStateChanged: (state, error) {
-        if (!mounted) return;
-        switch (state) {
-          case PipState.pipStateStarted:
-            debugPrint('PiP started successfully');
-            if (mounted) {
-              setState(() => _isPipMode = true);
-              widget.onPipModeChanged?.call(true);
-            }
-            break;
-          case PipState.pipStateStopped:
-            debugPrint('PiP stopped');
-            if (mounted) {
-              setState(() {
-                _isPipMode = false;
-              });
-              widget.onPipModeChanged?.call(false);
-            }
-            break;
-          case PipState.pipStateFailed:
-            debugPrint('PiP failed: $error');
-            if (mounted) {
-              setState(() => _isPipMode = false);
-              widget.onPipModeChanged?.call(false);
-            }
-            break;
-        }
-      },
-    ));
-  }
-
   Future<void> _enterPipMode() async {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      debugPrint('_enterPipMode - PiP not supported on this platform');
+    if (!Platform.isAndroid) {
+      debugPrint('_enterPipMode - PiP only supported on Android');
       return;
     }
+    
     try {
-      final success = await _pip.start();
-      debugPrint('_enterPipMode - entered PiP mode: $success');
+      // 检查是否支持 PiP
+      final isAvailable = await AndroidPIP.isPipAvailable;
+      debugPrint('_enterPipMode - isPipAvailable: $isAvailable');
+      
+      if (!isAvailable) {
+        debugPrint('_enterPipMode - PiP not available on this device');
+        return;
+      }
+      
+      debugPrint('_enterPipMode - entering PiP mode');
+      await _pipController.enterPipMode();
+      debugPrint('_enterPipMode - enterPipMode called');
     } catch (e) {
       debugPrint('_enterPipMode - failed to enter PiP: $e');
     }
@@ -476,16 +471,6 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   void dispose() {
     // 移除观察者
     WidgetsBinding.instance.removeObserver(this);
-    
-    // 清理 PiP
-    if (Platform.isAndroid || Platform.isIOS) {
-      try {
-        _pip.unregisterStateChangedObserver();
-        _pip.dispose();
-      } catch (e) {
-        debugPrint('VideoPlayerWidget: PiP dispose error $e');
-      }
-    }
     
     // 清理播放器 - 关键：确保正确清理所有资源
     _externalDispose();
