@@ -24,6 +24,7 @@ import 'movie_screen.dart';
 import 'tv_screen.dart';
 import 'anime_screen.dart';
 import 'show_screen.dart';
+import 'drama_screen.dart';
 import 'player_screen.dart';
 import 'live_screen.dart';
 
@@ -414,6 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const TvScreen(),
         const AnimeScreen(),
         const ShowScreen(),
+        const DramaScreen(),
         const LiveScreen(),
       ],
     );
