@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:pip/pip.dart';
+// import 'package:pip/pip.dart';
 import 'mobile_player_controls.dart';
 import 'pc_player_controls.dart';
 import 'video_player_surface.dart';
@@ -138,7 +138,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   final ValueNotifier<double> _playbackSpeed = ValueNotifier<double>(1.0);
   bool _playerDisposed = false;
   VoidCallback? _exitWebFullscreenCallback;
-  final Pip _pip = Pip();
+  // final Pip _pip = Pip();
   bool _isPipMode = false;
 
   @override
@@ -148,8 +148,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     _currentUrl = widget.url;
     _currentHeaders = widget.headers;
     _initializePlayer();
-    _setupPip();
-    _registerPipObserver();
+    // _setupPip();
+    // _registerPipObserver();
     widget.onControllerCreated?.call(VideoPlayerWidgetController._(this));
   }
 
@@ -212,16 +212,23 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   }
 
   void _setupPlayerListeners() {
-    if (_player == null) {
+    // 如果 player 已被 dispose，不设置监听器
+    if (_player == null || _playerDisposed) {
       return;
     }
+    
+    // 先取消现有的订阅
     _positionSubscription?.cancel();
     _playingSubscription?.cancel();
     _completedSubscription?.cancel();
     _durationSubscription?.cancel();
 
     _positionSubscription = _player!.stream.position.listen((_) {
+      // 检查 player 是否已被 dispose
+      if (_playerDisposed) return;
       for (final listener in List<VoidCallback>.from(_progressListeners)) {
+        // 检查 player 是否已被 dispose
+        if (_playerDisposed) break;
         try {
           listener();
         } catch (error) {
@@ -231,42 +238,36 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     });
 
     _playingSubscription = _player!.stream.playing.listen((playing) {
+      // 检查 player 是否已被 dispose
+      if (_playerDisposed) return;
       if (!mounted) return;
       if (!playing) {
         setState(() {
           _hasCompleted = false;
         });
-        _pip.setup(const PipOptions(
-          autoEnterEnabled: false,
-          aspectRatioX: 16,
-          aspectRatioY: 9,
-          preferredContentWidth: 480,
-          preferredContentHeight: 270,
-          controlStyle: 2,
-        ));
-      } else {
-        _pip.setup(const PipOptions(
-          autoEnterEnabled: true,
-          aspectRatioX: 16,
-          aspectRatioY: 9,
-          preferredContentWidth: 480,
-          preferredContentHeight: 270,
-          controlStyle: 2,
-        ));
+        // PiP setup removed
       }
     });
 
     if (!widget.live) {
       _completedSubscription = _player!.stream.completed.listen((completed) {
+        // 检查 player 是否已被 dispose
+        if (_playerDisposed) return;
         if (!mounted) return;
         if (completed && !_hasCompleted) {
           _hasCompleted = true;
-          widget.onVideoCompleted?.call();
+          try {
+            widget.onVideoCompleted?.call();
+          } catch (e) {
+            debugPrint('VideoPlayerWidget: onVideoCompleted error $e');
+          }
         }
       });
     }
 
     _durationSubscription = _player!.stream.duration.listen((duration) {
+      // 检查 player 是否已被 dispose
+      if (_playerDisposed) return;
       if (!mounted) return;
       if (duration != Duration.zero) {
         if (_isLoadingVideo) {
@@ -274,7 +275,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
             _isLoadingVideo = false;
           });
         }
-        widget.onReady?.call();
+        try {
+          widget.onReady?.call();
+        } catch (e) {
+          debugPrint('VideoPlayerWidget: onReady error $e');
+        }
       }
     });
   }
@@ -350,88 +355,94 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   }
 
   void _setupPip() {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      return;
-    }
-    _pip.setup(const PipOptions(
-      autoEnterEnabled: true,
-      aspectRatioX: 16,
-      aspectRatioY: 9,
-      preferredContentWidth: 480,
-      preferredContentHeight: 270,
-      controlStyle: 2,
-    ));
+    // PiP 功能暂时禁用
+    // if (!Platform.isAndroid && !Platform.isIOS) {
+    //   return;
+    // }
+    // _pip.setup(const PipOptions(
+    //   autoEnterEnabled: true,
+    //   aspectRatioX: 16,
+    //   aspectRatioY: 9,
+    //   preferredContentWidth: 480,
+    //   preferredContentHeight: 270,
+    //   controlStyle: 2,
+    // ));
   }
 
   void _registerPipObserver() {
-    if (!Platform.isAndroid && !Platform.isIOS) {
-      return;
-    }
-    _pip.registerStateChangedObserver(PipStateChangedObserver(
-      onPipStateChanged: (state, error) {
-        if (!mounted) return;
-        switch (state) {
-          case PipState.pipStateStarted:
-            debugPrint('PiP started successfully');
-            if (mounted) {
-              setState(() => _isPipMode = true);
-              widget.onPipModeChanged?.call(true);
-            }
-            break;
-          case PipState.pipStateStopped:
-            debugPrint('PiP stopped');
-            if (mounted) {
-              setState(() {
-                _isPipMode = false;
-              });
-              widget.onPipModeChanged?.call(false);
-            }
-            break;
-          case PipState.pipStateFailed:
-            debugPrint('PiP failed: $error');
-            if (mounted) {
-              setState(() => _isPipMode = false);
-              widget.onPipModeChanged?.call(false);
-            }
-            break;
-        }
-      },
-    ));
+    // PiP 功能暂时禁用
+    // if (!Platform.isAndroid && !Platform.isIOS) {
+    //   return;
+    // }
+    // _pip.registerStateChangedObserver(PipStateChangedObserver(
+    //   onPipStateChanged: (state, error) {
+    //     if (!mounted) return;
+    //     switch (state) {
+    //       case PipState.pipStateStarted:
+    //         debugPrint('PiP started successfully');
+    //         if (mounted) {
+    //           setState(() => _isPipMode = true);
+    //           widget.onPipModeChanged?.call(true);
+    //         }
+    //         break;
+    //       case PipState.pipStateStopped:
+    //         debugPrint('PiP stopped');
+    //         if (mounted) {
+    //           setState(() {
+    //             _isPipMode = false;
+    //           });
+    //           widget.onPipModeChanged?.call(false);
+    //         }
+    //         break;
+    //       case PipState.pipStateFailed:
+    //         debugPrint('PiP failed: $error');
+    //         if (mounted) {
+    //           setState(() => _isPipMode = false);
+    //           widget.onPipModeChanged?.call(false);
+    //         }
+    //         break;
+    //     }
+    //   },
+    // ));
   }
 
   Future<void> _enterPipMode() async {
-    debugPrint('_enterPipMode');
-    try {
-      var support = await _pip.isSupported();
-      if (!support) {
-        debugPrint('Device does not support PiP!');
-        return;
-      }
-      await _player?.play();
-      await _pip.start();
-    } catch (e) {
-      debugPrint('Failed to enter PiP mode: $e');
-      _setupPip();
-    }
+    // PiP 功能暂时禁用
+    debugPrint('_enterPipMode - PiP disabled');
   }
 
   Future<void> _externalDispose() async {
-    if (!mounted || _playerDisposed) {
-      return;
-    }
+    // 先设置标志，防止任何新的操作开始
+    _playerDisposed = true;
     await _disposePlayer();
   }
 
   Future<void> _disposePlayer() async {
+    // 如果已经 dispose 过，直接返回
     if (_playerDisposed) {
       return;
     }
+    
+    // 立即设置标志，防止任何新的回调触发
     _playerDisposed = true;
-    _positionSubscription?.cancel();
-    _playingSubscription?.cancel();
-    _completedSubscription?.cancel();
-    _durationSubscription?.cancel();
+    
+    // 先取消所有订阅，防止回调触发
+    await _positionSubscription?.cancel();
+    _positionSubscription = null;
+    
+    await _playingSubscription?.cancel();
+    _playingSubscription = null;
+    
+    await _completedSubscription?.cancel();
+    _completedSubscription = null;
+    
+    await _durationSubscription?.cancel();
+    _durationSubscription = null;
+    
+    // 清空监听器列表
     _progressListeners.clear();
+    
+    // 最后 dispose player
     await _player?.dispose();
     _player = null;
     _videoController = null;
@@ -457,13 +468,25 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   @override
   void dispose() {
+    // 移除观察者
     WidgetsBinding.instance.removeObserver(this);
-    if (Platform.isAndroid || Platform.isIOS) {
-      _pip.unregisterStateChangedObserver();
-      _pip.dispose();
-    }
-    _disposePlayer();
+    
+    // 清理 PiP - 暂时禁用
+    // if (Platform.isAndroid || Platform.isIOS) {
+    //   try {
+    //     _pip.unregisterStateChangedObserver();
+    //     _pip.dispose();
+    //   } catch (e) {
+    //     debugPrint('VideoPlayerWidget: PiP dispose error $e');
+    //   }
+    // }
+    
+    // 清理播放器 - 关键：确保正确清理所有资源
+    _externalDispose();
+    
+    // 清理动画控制器
     _playbackSpeed.dispose();
+    
     super.dispose();
   }
 

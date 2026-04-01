@@ -1,5 +1,5 @@
-name: selene
-description: "A MoonTV-based Video Player."
+name: aijia_player
+description: "爱家影视 - 专业视频播放应用"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -38,7 +38,7 @@ dependencies:
   cupertino_icons: ^1.0.6
   
   # 添加用于创建美观UI的依赖
-  google_fonts: ^6.2.1
+  google_fonts: ^8.0.2
   flutter_svg: ^2.0.10+1
   http: ^1.2.1
   shared_preferences: ^2.2.3
@@ -62,11 +62,10 @@ dependencies:
   bitsdojo_window: ^0.1.6
   volume_controller: ^3.4.0
   screen_brightness: ^2.1.7
-  gpt_markdown: ^1.1.4
+  gpt_markdown: ^1.1.0
   bs58check: ^1.0.2
   xml: ^6.5.0
   intl: ^0.20.2
-  pip: ^0.0.3
 
 dev_dependencies:
   flutter_test:

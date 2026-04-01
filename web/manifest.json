@@ -1,11 +1,11 @@
 {
-    "name": "selene",
-    "short_name": "selene",
+    "name": "爱家影视",
+    "short_name": "爱家影视",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#hexcode",
     "theme_color": "#hexcode",
-    "description": "A new Flutter project.",
+    "description": "爱家影视 - 专业视频播放应用",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
