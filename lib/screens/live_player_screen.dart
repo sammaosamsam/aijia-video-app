@@ -32,7 +32,7 @@ class LivePlayerScreen extends StatefulWidget {
 }
 
 class _LivePlayerScreenState extends State<LivePlayerScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late SystemUiOverlayStyle _originalStyle;
   bool _isInitialized = false;
   late LiveChannel _currentChannel;
@@ -88,6 +88,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       vsync: this,
     )..repeat();
     
+    // 添加应用生命周期监听器
+    WidgetsBinding.instance.addObserver(this);
+    
     // 注册播放器状态管理器
     PlayerStateManager.instance.registerPauseCallback(_pausePlayer);
     PlayerStateManager.instance.setPlaying(true);
@@ -97,6 +100,27 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
   void _pausePlayer() {
     if (_videoPlayerController != null) {
       _videoPlayerController!.pause();
+    }
+  }
+  
+  /// 应用生命周期状态变化
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        if (DeviceUtils.isPC()) {
+          break;
+        }
+        // 应用进入后台时暂停播放
+        _videoPlayerController?.pause();
+        break;
+      case AppLifecycleState.resumed:
+        break;
     }
   }
 
@@ -185,6 +209,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
 
   @override
   void dispose() {
+    // 移除应用生命周期监听器
+    WidgetsBinding.instance.removeObserver(this);
     // 恢复原始的系统UI样式
     SystemChrome.setSystemUIOverlayStyle(_originalStyle);
     // 注销播放器状态管理器
@@ -415,17 +441,24 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
     final isDarkMode = theme.brightness == Brightness.dark;
     final themeService = context.watch<ThemeService>();
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.black,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor:
-            isDarkMode ? Colors.black : theme.scaffoldBackgroundColor,
-        systemNavigationBarIconBrightness:
-            isDarkMode ? Brightness.light : Brightness.dark,
-      ),
-      child: Scaffold(
+    return PopScope(
+      // 拦截返回操作时暂停播放
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) return;
+        // 返回上一页时暂停播放
+        _videoPlayerController?.pause();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.black,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+          systemNavigationBarColor:
+              isDarkMode ? Colors.black : theme.scaffoldBackgroundColor,
+          systemNavigationBarIconBrightness:
+              isDarkMode ? Brightness.light : Brightness.dark,
+        ),
+        child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Container(
           decoration: BoxDecoration(
@@ -488,6 +521,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }

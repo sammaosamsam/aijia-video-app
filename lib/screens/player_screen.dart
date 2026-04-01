@@ -580,10 +580,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       case AppLifecycleState.paused:
       case AppLifecycleState.inactive:
       case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
         if (DeviceUtils.isPC()) {
           break;
         }
-        // 应用进入后台前保存进度
+        // 应用进入后台时暂停播放
+        _videoPlayerController?.pause();
+        // 保存进度
         _saveProgress(force: true, scene: '应用进入后台');
         break;
       case AppLifecycleState.resumed:
@@ -592,8 +595,6 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         _lastSaveTime = null;
         _lastSavePosition = null;
-        break;
-      case AppLifecycleState.hidden:
         break;
     }
   }
@@ -2601,17 +2602,26 @@ class _PlayerScreenState extends State<PlayerScreen>
     final theme = Theme.of(context);
     final isDarkMode = theme.brightness == Brightness.dark;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.black,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor:
-            isDarkMode ? Colors.black : theme.scaffoldBackgroundColor,
-        systemNavigationBarIconBrightness:
-            isDarkMode ? Brightness.light : Brightness.dark,
-      ),
-      child: Scaffold(
+    return PopScope(
+      // 拦截返回操作时暂停播放
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) return;
+        // 返回上一页时暂停播放
+        _videoPlayerController?.pause();
+        // 保存进度
+        _saveProgress(force: true, scene: '返回上一页');
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.black,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
+          systemNavigationBarColor:
+              isDarkMode ? Colors.black : theme.scaffoldBackgroundColor,
+          systemNavigationBarIconBrightness:
+              isDarkMode ? Brightness.light : Brightness.dark,
+        ),
+        child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Container(
           decoration: BoxDecoration(
@@ -2667,6 +2677,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }
