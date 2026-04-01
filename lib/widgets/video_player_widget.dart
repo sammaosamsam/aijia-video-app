@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:android_pip/android_pip.dart';
+import 'package:android_pip/pip_widget.dart';
 import 'package:android_pip/actions/pip_action.dart';
+import 'package:android_pip/actions/pip_actions_layout.dart';
 import 'mobile_player_controls.dart';
 import 'pc_player_controls.dart';
 import 'video_player_surface.dart';
@@ -483,61 +485,85 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
 
   @override
   Widget build(BuildContext context) {
+    // 构建播放器控制组件
+    Widget buildControls(VideoState state) {
+      if (widget.surface == VideoPlayerSurface.desktop) {
+        return PCPlayerControls(
+          state: state,
+          player: _player!,
+          onBackPressed: widget.onBackPressed,
+          onNextEpisode: widget.onNextEpisode,
+          onPause: widget.onPause,
+          videoUrl: _currentUrl ?? '',
+          isLastEpisode: widget.isLastEpisode,
+          isLoadingVideo: _isLoadingVideo,
+          onCastStarted: widget.onCastStarted,
+          videoTitle: widget.videoTitle,
+          currentEpisodeIndex: widget.currentEpisodeIndex,
+          totalEpisodes: widget.totalEpisodes,
+          sourceName: widget.sourceName,
+          onWebFullscreenChanged: widget.onWebFullscreenChanged,
+          onExitWebFullscreenCallbackReady: (callback) {
+            _exitWebFullscreenCallback = callback;
+          },
+          onExitFullScreen: widget.onExitFullScreen,
+          live: widget.live,
+          playbackSpeedListenable: _playbackSpeed,
+          onSetSpeed: _setPlaybackSpeed,
+        );
+      } else {
+        return MobilePlayerControls(
+          player: _player!,
+          state: state,
+          onControlsVisibilityChanged: (_) {},
+          onBackPressed: widget.onBackPressed,
+          onFullscreenChange: (_) {},
+          onNextEpisode: widget.onNextEpisode,
+          onPause: widget.onPause,
+          videoUrl: _currentUrl ?? '',
+          isLastEpisode: widget.isLastEpisode,
+          isLoadingVideo: _isLoadingVideo,
+          onCastStarted: widget.onCastStarted,
+          videoTitle: widget.videoTitle,
+          currentEpisodeIndex: widget.currentEpisodeIndex,
+          totalEpisodes: widget.totalEpisodes,
+          sourceName: widget.sourceName,
+          onExitFullScreen: widget.onExitFullScreen,
+          live: widget.live,
+          playbackSpeedListenable: _playbackSpeed,
+          onSetSpeed: _setPlaybackSpeed,
+          onEnterPipMode: _enterPipMode,
+          isPipMode: _isPipMode,
+        );
+      }
+    }
+
+    // 构建视频播放器
+    Widget buildVideoPlayer() {
+      return Video(
+        controller: _videoController!,
+        controls: buildControls,
+      );
+    }
+
     return Container(
       color: Colors.black,
       child: _isInitialized && _videoController != null
-          ? Video(
-              controller: _videoController!,
-              controls: (state) {
-                return widget.surface == VideoPlayerSurface.desktop
-                    ? PCPlayerControls(
-                        state: state,
-                        player: _player!,
-                        onBackPressed: widget.onBackPressed,
-                        onNextEpisode: widget.onNextEpisode,
-                        onPause: widget.onPause,
-                        videoUrl: _currentUrl ?? '',
-                        isLastEpisode: widget.isLastEpisode,
-                        isLoadingVideo: _isLoadingVideo,
-                        onCastStarted: widget.onCastStarted,
-                        videoTitle: widget.videoTitle,
-                        currentEpisodeIndex: widget.currentEpisodeIndex,
-                        totalEpisodes: widget.totalEpisodes,
-                        sourceName: widget.sourceName,
-                        onWebFullscreenChanged: widget.onWebFullscreenChanged,
-                        onExitWebFullscreenCallbackReady: (callback) {
-                          _exitWebFullscreenCallback = callback;
-                        },
-                        onExitFullScreen: widget.onExitFullScreen,
-                        live: widget.live,
-                        playbackSpeedListenable: _playbackSpeed,
-                        onSetSpeed: _setPlaybackSpeed,
-                      )
-                    : MobilePlayerControls(
-                        player: _player!,
-                        state: state,
-                        onControlsVisibilityChanged: (_) {},
-                        onBackPressed: widget.onBackPressed,
-                        onFullscreenChange: (_) {},
-                        onNextEpisode: widget.onNextEpisode,
-                        onPause: widget.onPause,
-                        videoUrl: _currentUrl ?? '',
-                        isLastEpisode: widget.isLastEpisode,
-                        isLoadingVideo: _isLoadingVideo,
-                        onCastStarted: widget.onCastStarted,
-                        videoTitle: widget.videoTitle,
-                        currentEpisodeIndex: widget.currentEpisodeIndex,
-                        totalEpisodes: widget.totalEpisodes,
-                        sourceName: widget.sourceName,
-                        onExitFullScreen: widget.onExitFullScreen,
-                        live: widget.live,
-                        playbackSpeedListenable: _playbackSpeed,
-                        onSetSpeed: _setPlaybackSpeed,
-                        onEnterPipMode: _enterPipMode,
-                        isPipMode: _isPipMode,
-                      );
-              },
-            )
+          ? (Platform.isAndroid
+              ? PipWidget(
+                  pipLayout: PipActionsLayout.media,
+                  pipChild: buildVideoPlayer(),
+                  onPipAction: (action) {
+                    debugPrint('PiP action received: $action');
+                    if (action == PipAction.play) {
+                      _player?.play();
+                    } else if (action == PipAction.pause) {
+                      _player?.pause();
+                    }
+                  },
+                  child: buildVideoPlayer(),
+                )
+              : buildVideoPlayer())
           : const Center(
               child: CircularProgressIndicator(
                 color: Colors.white,
