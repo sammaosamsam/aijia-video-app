@@ -194,6 +194,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
   }
 
   void _switchChannel(LiveChannel channel) {
+    // 先暂停当前播放
+    _videoPlayerController?.pause();
+    
     setState(() {
       _currentChannel = channel;
       _isLoading = true;
