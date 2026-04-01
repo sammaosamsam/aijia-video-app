@@ -7,6 +7,7 @@ import '../models/live_channel.dart';
 import '../models/live_source.dart';
 import '../models/epg_program.dart';
 import '../services/live_service.dart';
+import '../services/player_state_manager.dart';
 import '../utils/device_utils.dart';
 import '../utils/font_utils.dart';
 import '../services/theme_service.dart';
@@ -86,6 +87,17 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       duration: const Duration(milliseconds: 1000),
       vsync: this,
     )..repeat();
+    
+    // 注册播放器状态管理器
+    PlayerStateManager.instance.registerPauseCallback(_pausePlayer);
+    PlayerStateManager.instance.setPlaying(true);
+  }
+  
+  /// 暂停播放器
+  void _pausePlayer() {
+    if (_videoPlayerController != null) {
+      _videoPlayerController!.pause();
+    }
   }
 
   @override
@@ -175,6 +187,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
   void dispose() {
     // 恢复原始的系统UI样式
     SystemChrome.setSystemUIOverlayStyle(_originalStyle);
+    // 注销播放器状态管理器
+    PlayerStateManager.instance.registerPauseCallback(null);
+    PlayerStateManager.instance.setPlaying(false);
+    // 销毁播放器
+    _videoPlayerController?.dispose();
     _programScrollController.dispose();
     _verticalProgramScrollController.dispose();
     _channelScrollController.dispose();

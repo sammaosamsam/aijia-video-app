@@ -10,6 +10,7 @@ import '../services/m3u8_service.dart';
 import '../services/douban_service.dart';
 import '../services/user_data_service.dart';
 import '../services/search_service.dart';
+import '../services/player_state_manager.dart';
 import '../models/search_result.dart';
 import '../models/douban_movie.dart';
 import '../models/play_record.dart';
@@ -151,6 +152,17 @@ class _PlayerScreenState extends State<PlayerScreen>
     )..repeat();
     // 添加应用生命周期监听器
     WidgetsBinding.instance.addObserver(this);
+    
+    // 注册播放器状态管理器
+    PlayerStateManager.instance.registerPauseCallback(_pausePlayer);
+    PlayerStateManager.instance.setPlaying(true);
+  }
+
+  /// 暂停播放器
+  void _pausePlayer() {
+    if (_videoPlayerController != null) {
+      _videoPlayerController!.pause();
+    }
   }
 
   /// 设置竖屏方向
@@ -2568,6 +2580,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     _restoreOrientation();
     // 恢复原始的系统UI样式
     SystemChrome.setSystemUIOverlayStyle(_originalStyle);
+    // 注销播放器状态管理器
+    PlayerStateManager.instance.registerPauseCallback(null);
+    PlayerStateManager.instance.setPlaying(false);
     // 销毁播放器
     _videoPlayerController?.dispose();
     // 释放滚动控制器

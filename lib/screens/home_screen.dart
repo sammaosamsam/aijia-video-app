@@ -18,6 +18,7 @@ import '../models/video_info.dart';
 import '../utils/font_utils.dart';
 import '../services/page_cache_service.dart';
 import '../services/version_service.dart';
+import '../services/player_state_manager.dart';
 import '../widgets/update_dialog.dart';
 import 'movie_screen.dart';
 import 'tv_screen.dart';
@@ -424,6 +425,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_currentBottomNavIndex == index) {
       return;
     }
+
+    // 切换标签时暂停所有播放器
+    PlayerStateManager.instance.pauseAll();
 
     setState(() {
       _currentBottomNavIndex = index;
