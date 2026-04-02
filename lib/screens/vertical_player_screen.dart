@@ -711,8 +711,10 @@ class _BottomControls extends StatefulWidget {
 
 class _BottomControlsState extends State<_BottomControls> {
   Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
   bool _isDisposed = false;
+
+  /// 直接从 player.state 获取 duration（同步获取，比 stream 更可靠）
+  Duration get _duration => widget.player.state.duration;
 
   @override
   void initState() {
@@ -721,7 +723,7 @@ class _BottomControlsState extends State<_BottomControls> {
   }
 
   void _setupListeners() {
-    // 使用 player.stream.position，但添加生命周期检查
+    // 使用 player.stream.position 获取位置
     widget.player.stream.position.listen((pos) {
       if (!_isDisposed && mounted) {
         setState(() => _position = pos);
@@ -730,34 +732,23 @@ class _BottomControlsState extends State<_BottomControls> {
       debugPrint('_BottomControls position stream error: $e');
     });
 
-    widget.player.stream.duration.listen((dur) {
+    // 监听 playing 状态变化来强制刷新 UI（获取 duration）
+    widget.player.stream.playing.listen((playing) {
       if (!_isDisposed && mounted) {
-        debugPrint('_BottomControls duration update: $dur');
-        setState(() => _duration = dur);
+        setState(() {});
       }
     }, onError: (e) {
-      debugPrint('_BottomControls duration stream error: $e');
+      debugPrint('_BottomControls playing stream error: $e');
     });
 
-    // 尝试获取初始 duration 值（如果 stream 还没有发送）
-    _tryGetInitialDuration();
-  }
-
-  void _tryGetInitialDuration() async {
-    // 等待一小段时间让 duration stream 发送值
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (!_isDisposed && mounted && _duration == Duration.zero) {
-      // 强制获取当前值 - 使用 stream.first
-      try {
-        final playerDuration = await widget.player.stream.duration.first;
-        debugPrint('_BottomControls got initial duration from stream.first: $playerDuration');
-        if (!_isDisposed && mounted) {
-          setState(() => _duration = playerDuration);
-        }
-      } catch (e) {
-        debugPrint('_BottomControls failed to get initial duration: $e');
+    // 监听缓冲状态变化
+    widget.player.stream.buffering.listen((buffering) {
+      if (!_isDisposed && mounted) {
+        setState(() {});
       }
-    }
+    }, onError: (e) {
+      debugPrint('_BottomControls buffering stream error: $e');
+    });
   }
 
   @override
@@ -777,10 +768,24 @@ class _BottomControlsState extends State<_BottomControls> {
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
+  void _handleSeek(double value) {
+    final dur = _duration;
+    if (dur.inMilliseconds <= 0) {
+      debugPrint('_BottomControls: duration is zero, cannot seek');
+      return;
+    }
+    final newPosition = Duration(
+      milliseconds: (value * dur.inMilliseconds).round(),
+    );
+    debugPrint('_BottomControls: seeking to ${newPosition.inSeconds}s (duration: ${dur.inSeconds}s)');
+    widget.player.seek(newPosition);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final progress = _duration.inMilliseconds > 0
-        ? _position.inMilliseconds / _duration.inMilliseconds
+    final dur = _duration;
+    final progress = dur.inMilliseconds > 0
+        ? _position.inMilliseconds / dur.inMilliseconds
         : 0.0;
 
     return Container(
@@ -803,13 +808,8 @@ class _BottomControlsState extends State<_BottomControls> {
             player: widget.player,
             progress: progress,
             position: _position,
-            duration: _duration,
-            onSeek: (value) {
-              final newPosition = Duration(
-                milliseconds: (value * _duration.inMilliseconds).round(),
-              );
-              widget.player.seek(newPosition);
-            },
+            duration: dur,
+            onSeek: _handleSeek,
           ),
           
           const SizedBox(height: 8),
@@ -928,10 +928,15 @@ class _ProgressBarState extends State<_ProgressBar> {
             });
           },
           onHorizontalDragEnd: (details) {
-            // 使用缓存的 duration 来计算目标位置（更可靠）
+            // 检查 duration 是否可用
             final targetDuration = _lastKnownDuration.inMilliseconds > 0 
                 ? _lastKnownDuration 
                 : widget.duration;
+            if (targetDuration.inMilliseconds <= 0) {
+              debugPrint('_ProgressBar: duration is zero, skipping seek');
+              setState(() => _isDragging = false);
+              return;
+            }
             final newPosition = Duration(
               milliseconds: (_dragValue * targetDuration.inMilliseconds).round(),
             );
@@ -946,10 +951,14 @@ class _ProgressBarState extends State<_ProgressBar> {
             });
           },
           onTapDown: (details) {
-            // 使用缓存的 duration 来计算目标位置
+            // 检查 duration 是否可用
             final targetDuration = _lastKnownDuration.inMilliseconds > 0 
                 ? _lastKnownDuration 
                 : widget.duration;
+            if (targetDuration.inMilliseconds <= 0) {
+              debugPrint('_ProgressBar: duration is zero, skipping seek');
+              return;
+            }
             final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
             final newPosition = Duration(
               milliseconds: (value * targetDuration.inMilliseconds).round(),
