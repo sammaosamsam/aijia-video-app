@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import '../services/drama_service.dart';
+import '../models/video_info.dart';
 import '../models/play_record.dart';
 import '../services/page_cache_service.dart';
 import '../widgets/vertical_player_controls.dart';
@@ -11,16 +12,25 @@ import '../widgets/vertical_player_controls.dart';
 /// 竖屏视频播放器页面 - 参考红果短剧体验
 /// 专为短剧等竖屏视频设计
 class VerticalPlayerScreen extends StatefulWidget {
-  /// 短剧ID（用于获取所有集数）
-  final String dramaId;
+  /// 短剧ID（用于从API获取所有集数）
+  /// 如果提供了 videos，则优先使用 videos 列表
+  final String? dramaId;
   
   /// 页面标题
-  final String title;
+  final String? title;
+  
+  /// 视频列表（可选，如果提供则直接使用）
+  final List<VideoInfo>? videos;
+  
+  /// 初始索引（用于 videos 列表）
+  final int initialIndex;
 
   const VerticalPlayerScreen({
     super.key,
-    required this.dramaId,
-    this.title = '短剧',
+    this.dramaId,
+    this.title,
+    this.videos,
+    this.initialIndex = 0,
   });
 
   @override
@@ -62,7 +72,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     
-    _currentIndex = 0;
+    _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: _currentIndex);
     _videoItems = [];
     
@@ -156,18 +166,36 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   /// 加载一部短剧的所有集数
   Future<void> _loadAllEpisodes() async {
     try {
-      final playData = await DramaService.getPlayUrls(widget.dramaId);
+      // 确定使用哪个 dramaId
+      String? dramaId = widget.dramaId;
+      String dramaTitle = widget.title ?? '短剧';
+      
+      // 如果传入了 videos 列表但没有 dramaId，取第一个视频的 id
+      if ((dramaId == null || dramaId.isEmpty) && 
+          widget.videos != null && 
+          widget.videos!.isNotEmpty) {
+        dramaId = widget.videos!.first.id;
+        dramaTitle = widget.videos!.first.title;
+      }
+      
+      if (dramaId == null || dramaId.isEmpty) {
+        debugPrint('No dramaId provided, cannot load episodes');
+        return;
+      }
+      
+      // 从 API 获取所有集数
+      final playData = await DramaService.getPlayUrls(dramaId);
       
       if (playData != null && playData['urls'] != null) {
         final urls = playData['urls'] as List;
-        final dramaName = playData['name'] ?? widget.title;
+        final nameFromApi = playData['name'] ?? dramaTitle;
         final cover = playData['cover'] ?? '';
         
         // 构建所有集数的视频列表
         _videoItems = urls.map((item) {
           return _VideoItem(
-            id: widget.dramaId,
-            title: '$dramaName 第${item['index']}集',
+            id: dramaId!,
+            title: '$nameFromApi 第${item['index']}集',
             episodeIndex: item['index'].toString(),
             url: item['url'] as String,
             cover: cover,
@@ -175,7 +203,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
           );
         }).toList();
         
-        debugPrint('Loaded ${_videoItems.length} episodes for drama: $dramaName');
+        debugPrint('Loaded ${_videoItems.length} episodes for drama: $nameFromApi');
       }
     } catch (e) {
       debugPrint('Load all episodes error: $e');
@@ -404,7 +432,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                   ),
                   Expanded(
                     child: Text(
-                      widget.title,
+                      widget.title ?? '短剧',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 16,
