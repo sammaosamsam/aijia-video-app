@@ -27,6 +27,7 @@ import 'anime_screen.dart';
 import 'show_screen.dart';
 import 'drama_screen.dart';
 import 'player_screen.dart';
+import 'vertical_player_screen.dart';
 import 'live_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -41,6 +42,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedTopTab = '首页';
   late PageController _pageController;
   late PageController _bottomNavPageController;
+  
+  // 存储热短剧视频列表（用于竖屏播放器）
+  List<VideoInfo> _hotDramasVideos = [];
 
   @override
   void initState() {
@@ -327,15 +331,21 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             // 热门短剧组件
             HotDramasSection(
+              onVideosLoaded: (videos) {
+                setState(() {
+                  _hotDramasVideos = videos;
+                });
+              },
               onDramaTap: (playRecord) {
-                _navigateToPlayer(
-                  PlayerScreen(
-                    source: playRecord.source,
-                    id: playRecord.id,
-                    title: playRecord.title,
-                    year: playRecord.year,
-                  ),
-                );
+                // 跳转到竖屏播放器（类似抖音）
+                if (_hotDramasVideos.isNotEmpty) {
+                  _navigateToVerticalPlayer(
+                    context: context,
+                    videos: _hotDramasVideos,
+                    initialIndex: _hotDramasVideos.indexWhere((v) => v.id == playRecord.id),
+                    title: '热门短剧',
+                  );
+                }
               },
               onMoreTap: () => _onBottomNavChanged(5),
               onGlobalMenuAction: (videoInfo, action) {
@@ -723,6 +733,29 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => playerScreen),
+    );
+
+    _refreshOnResume();
+  }
+
+  /// 跳转到竖屏播放器（类似抖音体验）
+  Future<void> _navigateToVerticalPlayer({
+    required BuildContext context,
+    required List<VideoInfo> videos,
+    required int initialIndex,
+    String? title,
+  }) async {
+    if (videos.isEmpty) return;
+    
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => VerticalPlayerScreen(
+          videos: videos,
+          initialIndex: initialIndex >= 0 ? initialIndex : 0,
+          title: title,
+        ),
+      ),
     );
 
     _refreshOnResume();

@@ -10,12 +10,15 @@ class HotDramasSection extends StatefulWidget {
   final Function(PlayRecord)? onDramaTap;
   final VoidCallback? onMoreTap;
   final Function(VideoInfo, VideoMenuAction)? onGlobalMenuAction;
+  /// 视频列表加载完成后的回调
+  final Function(List<VideoInfo>)? onVideosLoaded;
 
   const HotDramasSection({
     super.key,
     this.onDramaTap,
     this.onMoreTap,
     this.onGlobalMenuAction,
+    this.onVideosLoaded,
   });
 
   @override
@@ -59,6 +62,8 @@ class _HotDramasSectionState extends State<HotDramasSection> {
           _dramas = result;
           _isLoading = false;
         });
+        // 通知父组件视频列表已加载
+        widget.onVideosLoaded?.call(_dramas);
       } else {
         setState(() {
           _hasError = true;
