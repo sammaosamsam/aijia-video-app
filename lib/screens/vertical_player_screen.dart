@@ -11,6 +11,10 @@ import '../widgets/vertical_player_controls.dart';
 
 /// 竖屏视频播放器页面 - 参考红果短剧体验
 /// 专为短剧等竖屏视频设计
+/// 
+/// 修复说明：
+/// 1. 使用 Overlay 替代 Video widget 内置 controls，彻底解决原生视图触摸拦截问题
+/// 2. 控件完全独立于 Video widget，由 Flutter Overlay 系统管理
 class VerticalPlayerScreen extends StatefulWidget {
   /// 短剧ID（用于从API获取所有集数）
   /// 如果提供了 videos，则优先使用 videos 列表
@@ -52,6 +56,10 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   bool _hasError = false;
   String? _errorMessage;
   bool _isLoadingVideo = false; // 加载单个视频中
+  
+  // 控件显示相关
+  bool _showControls = true;
+  Timer? _hideTimer;
   
   // 选集相关
   bool _showEpisodeSelector = false;
@@ -123,6 +131,9 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     _playingSubscription = _player!.stream.playing.listen((playing) {
       if (mounted) {
         setState(() => _isPlaying = playing);
+        if (playing) {
+          _startHideTimer();
+        }
       }
     });
     
@@ -226,6 +237,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       _isLoading = true;
       _hasError = false;
       _errorMessage = null;
+      _showControls = true;
     });
     
     final video = _videoItems[index];
@@ -278,10 +290,35 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     }
   }
   
+  /// 切换控件显示
+  void _toggleControls() {
+    setState(() {
+      _showControls = !_showControls;
+    });
+    if (_showControls && _isPlaying) {
+      _startHideTimer();
+    }
+  }
+  
+  void _startHideTimer() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && _isPlaying) {
+        setState(() => _showControls = false);
+      }
+    });
+  }
+  
   /// 切换选集面板显示
   void _toggleEpisodeSelector() {
     setState(() {
       _showEpisodeSelector = !_showEpisodeSelector;
+      if (_showEpisodeSelector) {
+        _showControls = true;
+        _hideTimer?.cancel();
+      } else if (_isPlaying) {
+        _startHideTimer();
+      }
     });
   }
   
@@ -386,6 +423,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     _positionSubscription?.cancel();
     _durationSubscription?.cancel();
     _errorSubscription?.cancel();
+    _hideTimer?.cancel();
     
     WidgetsBinding.instance.removeObserver(this);
     _restoreOrientation();
@@ -398,6 +436,15 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (!_isInitialized) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(
+          child: CircularProgressIndicator(color: Colors.white),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -419,60 +466,166 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                 hasError: _hasError && index == _currentIndex,
                 errorMessage: _errorMessage,
                 onRetry: () => _loadAndPlayVideo(index),
-                onEpisodeTap: _toggleEpisodeSelector,
-                onPrevious: _previousVideo,
-                onNext: _nextVideo,
-                currentIndex: _currentIndex,
-                totalCount: _videoItems.length,
               );
             },
           ),
           
-          // 顶部导航栏（简化版）
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                  Expanded(
-                    child: Text(
-                      widget.title ?? '短剧',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
+          // 全屏手势检测区域 - 透明层，用于切换控件显示
+          // 这层放在视频之上，但用 translucent 让触摸可以穿透
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: _toggleControls,
+              behavior: HitTestBehavior.translucent,
+              child: Container(color: Colors.transparent),
             ),
           ),
           
-          // 页码指示
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 50,
-            right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                '${_currentIndex + 1}/${_videoItems.length}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
+          // 顶部导航栏（简化版）- 使用 SafeArea 确保不会被系统栏遮挡
+          if (_showControls)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.7),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      Expanded(
+                        child: Text(
+                          widget.title ?? '短剧',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+          
+          // 页码指示
+          if (_showControls)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 50,
+              right: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  '${_currentIndex + 1}/${_videoItems.length}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+          
+          // 视频信息（底部左侧）- 独立于底部控件层
+          if (_showControls && !_hasError && _videoItems.isNotEmpty)
+            Positioned(
+              left: 16,
+              right: 80,
+              bottom: 180,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 标题
+                  Text(
+                    _videoItems[_currentIndex].title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      shadows: [
+                        Shadow(
+                          offset: Offset(1, 1),
+                          blurRadius: 3,
+                          color: Colors.black54,
+                        ),
+                      ],
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 8),
+                  // 来源标签
+                  if (_videoItems[_currentIndex].source != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.8),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        _videoItems[_currentIndex].source!,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          
+          // 底部控制栏 - 使用 Material widget 提升触摸优先级
+          if (_showControls)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: _BottomControls(
+                  player: _player!,
+                  hasPrevious: _currentIndex > 0,
+                  hasNext: _currentIndex < _videoItems.length - 1,
+                  hasEpisodes: _videoItems.length > 1,
+                  onPrevious: _previousVideo,
+                  onNext: _nextVideo,
+                  onEpisodeTap: _toggleEpisodeSelector,
+                ),
+              ),
+            ),
+          
+          // 右侧悬浮选集按钮
+          if (_showControls && !_hasError && _videoItems.length > 1)
+            Positioned(
+              right: 16,
+              bottom: 140,
+              child: _FloatingEpisodeButton(
+                currentIndex: _currentIndex,
+                totalCount: _videoItems.length,
+                onTap: _toggleEpisodeSelector,
+              ),
+            ),
           
           // 选集面板
           if (_showEpisodeSelector)
@@ -506,6 +659,409 @@ class _VideoItem {
     this.cover,
     this.source,
   });
+}
+
+/// 底部控制栏 - 使用 Material 提升触摸响应
+class _BottomControls extends StatelessWidget {
+  final Player player;
+  final bool hasPrevious;
+  final bool hasNext;
+  final bool hasEpisodes;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final VoidCallback onEpisodeTap;
+
+  const _BottomControls({
+    required this.player,
+    required this.hasPrevious,
+    required this.hasNext,
+    required this.hasEpisodes,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onEpisodeTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Duration>(
+      stream: player.stream.position,
+      initialData: player.state.position,
+      builder: (context, positionSnapshot) {
+        return StreamBuilder<Duration>(
+          stream: player.stream.duration,
+          initialData: player.state.duration,
+          builder: (context, durationSnapshot) {
+            final position = positionSnapshot.data ?? Duration.zero;
+            final duration = durationSnapshot.data ?? Duration.zero;
+            
+            final progress = duration.inMilliseconds > 0
+                ? position.inMilliseconds / duration.inMilliseconds
+                : 0.0;
+
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.8),
+                  ],
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 进度条区域
+                  _ProgressBar(
+                    progress: progress,
+                    position: position,
+                    duration: duration,
+                    onSeek: (value) {
+                      final newPosition = Duration(
+                        milliseconds: (value * duration.inMilliseconds).round(),
+                      );
+                      player.seek(newPosition);
+                    },
+                  ),
+                  
+                  const SizedBox(height: 8),
+                  
+                  // 集数控制栏
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // 上一集/下一集按钮
+                      Row(
+                        children: [
+                          // 上一集按钮
+                          if (hasPrevious)
+                            _ControlButton(
+                              icon: Icons.skip_previous,
+                              label: '上一集',
+                              onTap: onPrevious,
+                            )
+                          else
+                            const SizedBox(width: 70),
+                          
+                          const SizedBox(width: 8),
+                          
+                          // 下一集按钮
+                          if (hasNext)
+                            _ControlButton(
+                              icon: Icons.skip_next,
+                              label: '下一集',
+                              onTap: onNext,
+                            )
+                          else
+                            const SizedBox(width: 70),
+                        ],
+                      ),
+                      
+                      // 选集按钮
+                      if (hasEpisodes)
+                        _EpisodeButton(
+                          onTap: onEpisodeTap,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// 进度条组件 - 使用 GestureDetector 实现
+class _ProgressBar extends StatefulWidget {
+  final double progress;
+  final Duration position;
+  final Duration duration;
+  final Function(double) onSeek;
+
+  const _ProgressBar({
+    required this.progress,
+    required this.position,
+    required this.duration,
+    required this.onSeek,
+  });
+
+  @override
+  State<_ProgressBar> createState() => _ProgressBarState();
+}
+
+class _ProgressBarState extends State<_ProgressBar> {
+  bool _isDragging = false;
+  double _dragValue = 0.0;
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+    
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    }
+    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 使用当前拖动值或当前进度
+    final displayProgress = _isDragging ? _dragValue : widget.progress;
+    
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final progressWidth = displayProgress.clamp(0.0, 1.0) * width;
+        
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (details) {
+            setState(() {
+              _isDragging = true;
+              _dragValue = (details.localPosition.dx / width).clamp(0.0, 1.0);
+            });
+          },
+          onHorizontalDragUpdate: (details) {
+            setState(() {
+              _dragValue = (details.localPosition.dx / width).clamp(0.0, 1.0);
+            });
+          },
+          onHorizontalDragEnd: (details) {
+            widget.onSeek(_dragValue);
+            setState(() {
+              _isDragging = false;
+            });
+          },
+          onTapDown: (details) {
+            final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
+            widget.onSeek(value);
+          },
+          child: Container(
+            height: 32,
+            color: Colors.transparent,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // 背景
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: Colors.white30,
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+                // 进度
+                Positioned(
+                  left: 0,
+                  child: Container(
+                    height: 3,
+                    width: progressWidth,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+                // 滑块
+                Positioned(
+                  left: (progressWidth - 8).clamp(0.0, width - 8),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                // 时间文字
+                Positioned(
+                  left: 0,
+                  child: Container(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      _formatDuration(widget.position),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Text(
+                      _formatDuration(widget.duration),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 控制按钮样式
+class _ControlButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _ControlButton({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 选集按钮样式
+class _EpisodeButton extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const _EpisodeButton({this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.red.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.playlist_play,
+                color: Colors.white,
+                size: 18,
+              ),
+              SizedBox(width: 4),
+              Text(
+                '选集',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 悬浮选集按钮
+class _FloatingEpisodeButton extends StatelessWidget {
+  final int currentIndex;
+  final int totalCount;
+  final VoidCallback onTap;
+
+  const _FloatingEpisodeButton({
+    required this.currentIndex,
+    required this.totalCount,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white30, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.playlist_play,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${currentIndex + 1}/$totalCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 选集面板组件
@@ -617,11 +1173,6 @@ class _VideoPage extends StatelessWidget {
   final bool hasError;
   final String? errorMessage;
   final VoidCallback onRetry;
-  final VoidCallback onEpisodeTap;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final int currentIndex;
-  final int totalCount;
 
   const _VideoPage({
     required this.video,
@@ -632,11 +1183,6 @@ class _VideoPage extends StatelessWidget {
     required this.hasError,
     this.errorMessage,
     required this.onRetry,
-    required this.onEpisodeTap,
-    required this.onPrevious,
-    required this.onNext,
-    required this.currentIndex,
-    required this.totalCount,
   });
 
   @override
@@ -644,20 +1190,11 @@ class _VideoPage extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 视频播放器 - 使用 Video widget 并传入自定义 controls
+        // 视频播放器 - 不使用内置 controls，我们自己管理
         if (isCurrentPage && video.url != null)
           Video(
             controller: videoController,
-            controls: (VideoState state) => VerticalPlayerControls(
-              player: player,
-              state: state,
-              onPrevious: currentIndex > 0 ? onPrevious : null,
-              onNext: currentIndex < totalCount - 1 ? onNext : null,
-              onEpisodeTap: totalCount > 1 ? onEpisodeTap : null,
-              hasPrevious: currentIndex > 0,
-              hasNext: currentIndex < totalCount - 1,
-              hasEpisodes: totalCount > 1,
-            ),
+            controls: NoVideoControls, // 使用空的 controls
           )
         else
           Container(
@@ -724,117 +1261,10 @@ class _VideoPage extends StatelessWidget {
               ],
             ),
           ),
-        
-        // 视频信息（底部左侧）
-        if (isCurrentPage && !hasError && video.url != null)
-          Positioned(
-            left: 16,
-            right: 80, // 留出右边选集按钮的空间
-            bottom: 120,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 标题
-                Text(
-                  video.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    shadows: [
-                      Shadow(
-                        offset: Offset(1, 1),
-                        blurRadius: 3,
-                        color: Colors.black54,
-                      ),
-                    ],
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 8),
-                // 来源标签
-                if (video.source != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.8),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      video.source!,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        
-        // 右侧悬浮选集按钮（更明显的入口）
-        if (isCurrentPage && !hasError && video.url != null && totalCount > 1)
-          Positioned(
-            right: 16,
-            bottom: 140,
-            child: _FloatingEpisodeButton(
-              currentIndex: currentIndex,
-              totalCount: totalCount,
-              onTap: onEpisodeTap,
-            ),
-          ),
       ],
     );
   }
 }
 
-/// 悬浮选集按钮
-class _FloatingEpisodeButton extends StatelessWidget {
-  final int currentIndex;
-  final int totalCount;
-  final VoidCallback onTap;
-
-  const _FloatingEpisodeButton({
-    required this.currentIndex,
-    required this.totalCount,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white30, width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.playlist_play,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              '${currentIndex + 1}/$totalCount',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+/// 空控件 - 我们不使用 Video widget 的内置控件
+Widget NoVideoControls(VideoState state) => const SizedBox.shrink();
