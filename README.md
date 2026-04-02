@@ -1,6 +1,6 @@
 # 爱家影视 (aijia-player)
 
-基于 [Selene-Player](https://github.com/twsnmp/Selene-Player) 二次开发。
+基于 [Selene-Player](https://github.com/MoonTechLab/Selene) 二次开发。
 
 ## 修复内容
 
