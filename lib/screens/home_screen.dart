@@ -5,6 +5,7 @@ import '../widgets/continue_watching_section.dart';
 import '../widgets/hot_movies_section.dart';
 import '../widgets/hot_tv_section.dart';
 import '../widgets/hot_show_section.dart';
+import '../widgets/hot_dramas_section.dart';
 import '../widgets/bangumi_section.dart';
 import '../widgets/main_layout.dart';
 import '../widgets/top_tab_switcher.dart';
@@ -144,6 +145,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // 刷新热门综艺组件
         await HotShowSection.refreshHotShows();
+
+        // 刷新热门短剧组件
+        await HotDramasSection.refreshHotDramas();
 
         // 强制重建页面
         setState(() {});
@@ -312,6 +316,34 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (action == VideoMenuAction.play) {
                   _navigateToPlayer(
                     PlayerScreen(
+                      title: videoInfo.title,
+                      year: videoInfo.year,
+                    ),
+                  );
+                } else {
+                  _onGlobalMenuActionFromVideoInfo(videoInfo, action);
+                }
+              },
+            ),
+            // 热门短剧组件
+            HotDramasSection(
+              onDramaTap: (playRecord) {
+                _navigateToPlayer(
+                  PlayerScreen(
+                    source: playRecord.source,
+                    id: playRecord.id,
+                    title: playRecord.title,
+                    year: playRecord.year,
+                  ),
+                );
+              },
+              onMoreTap: () => _onBottomNavChanged(5),
+              onGlobalMenuAction: (videoInfo, action) {
+                if (action == VideoMenuAction.play) {
+                  _navigateToPlayer(
+                    PlayerScreen(
+                      source: videoInfo.source,
+                      id: videoInfo.id,
                       title: videoInfo.title,
                       year: videoInfo.year,
                     ),
