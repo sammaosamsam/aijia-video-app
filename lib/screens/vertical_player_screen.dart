@@ -418,18 +418,24 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
 
   @override
   void dispose() {
-    // 取消所有 stream subscriptions（防止闪退 - Callback invoked after deleted）
+    // 先取消所有 stream subscriptions，防止回调触发
     _playingSubscription?.cancel();
     _positionSubscription?.cancel();
     _durationSubscription?.cancel();
     _errorSubscription?.cancel();
     _hideTimer?.cancel();
+    _saveTimer?.cancel();
     
     WidgetsBinding.instance.removeObserver(this);
     _restoreOrientation();
-    _saveProgress(); // 退出前保存进度
-    _saveTimer?.cancel();
+    
+    // 先停止播放器（重要！防止 Callback invoked after deleted 闪退）
+    // stop() 会释放 mpv 的所有资源，包括待处理的回调
+    _player?.stop();
     _player?.dispose();
+    _player = null;
+    _videoController = null;
+    
     _pageController.dispose();
     super.dispose();
   }
@@ -504,7 +510,16 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                     children: [
                       IconButton(
                         icon: const Icon(Icons.arrow_back, color: Colors.white),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () async {
+                          // 返回前先停止播放器，防止闪退
+                          if (_player != null) {
+                            await _player!.pause();
+                            await _player!.stop();
+                          }
+                          if (mounted) {
+                            Navigator.pop(context);
+                          }
+                        },
                       ),
                       Expanded(
                         child: Text(
