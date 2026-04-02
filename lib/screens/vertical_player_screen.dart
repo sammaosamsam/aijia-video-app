@@ -6,8 +6,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../widgets/vertical_player_controls.dart';
 import '../services/drama_service.dart';
 import '../models/video_info.dart';
+import '../models/play_record.dart';
+import '../services/page_cache_service.dart';
 
-/// 竖屏视频播放器页面 - 类似抖音体验
+/// 竖屏视频播放器页面 - 参考红果短剧体验
 /// 专为短剧等竖屏视频设计
 class VerticalPlayerScreen extends StatefulWidget {
   /// 初始播放的视频列表（VideoInfo 格式）
@@ -49,6 +51,11 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   // 选集相关
   bool _showEpisodeSelector = false;
   Map<String, dynamic>? _dramaDetail; // 短剧详情（包含集数列表）
+  
+  // 播放记录保存相关
+  Timer? _saveTimer;
+  DateTime? _lastSaveTime;
+  int _lastSavePosition = 0;
 
   // 生命周期
   @override
@@ -103,9 +110,11 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       }
     });
     
-    _player!.stream.position.listen((_) {
+    _player!.stream.position.listen((pos) {
       if (mounted) {
         setState(() {});
+        // 定期保存播放进度（每30秒）
+        _checkAndSaveProgress();
       }
     });
     
@@ -176,6 +185,10 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
         );
       }
       
+      // 重置保存状态
+      _lastSaveTime = DateTime.now();
+      _lastSavePosition = 0;
+      
       // 加载短剧详情（用于选集）
       _loadDramaDetail(video.id);
     } catch (e) {
@@ -207,16 +220,6 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     if (index != _currentIndex) {
       _currentIndex = index;
       _loadAndPlayVideo(index);
-    }
-  }
-
-  void _togglePlayPause() {
-    if (_player == null) return;
-    
-    if (_isPlaying) {
-      _player!.pause();
-    } else {
-      _player!.play();
     }
   }
 
@@ -262,6 +265,61 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       );
     }
   }
+  
+  /// 检查并保存播放进度
+  void _checkAndSaveProgress() {
+    if (_player == null || !_isInitialized) return;
+    
+    final now = DateTime.now();
+    final position = _player!.state.position.inSeconds;
+    
+    // 每30秒保存一次
+    if (_lastSaveTime != null && 
+        now.difference(_lastSaveTime!).inSeconds >= 30 &&
+        position > _lastSavePosition) {
+      _saveProgress();
+      _lastSaveTime = now;
+      _lastSavePosition = position;
+    }
+  }
+  
+  /// 保存播放进度
+  void _saveProgress() {
+    if (_player == null || _currentIndex < 0 || _currentIndex >= _videoItems.length) return;
+    
+    final video = _videoItems[_currentIndex];
+    final position = _player!.state.position.inSeconds;
+    final duration = _player!.state.duration.inSeconds;
+    
+    if (duration <= 0) return;
+    
+    try {
+      // 创建播放记录
+      final playRecord = PlayRecord(
+        id: video.id,
+        source: 'drama', // 短剧来源标识
+        title: video.title,
+        sourceName: video.source ?? '短剧',
+        year: '',
+        cover: video.cover ?? '',
+        index: _currentIndex + 1, // 转换为1开始的索引
+        totalEpisodes: _videoItems.length,
+        playTime: position,
+        totalTime: duration,
+        saveTime: DateTime.now().millisecondsSinceEpoch,
+        searchTitle: video.title,
+      );
+      
+      // 异步保存播放记录
+      PageCacheService().savePlayRecord(playRecord, context).then((_) {
+        debugPrint('保存短剧播放进度: ${video.title}, 第${_currentIndex + 1}集, 时间: ${position}秒');
+      }).catchError((e) {
+        debugPrint('保存播放进度失败: $e');
+      });
+    } catch (e) {
+      debugPrint('保存播放进度异常: $e');
+    }
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -271,9 +329,12 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       case AppLifecycleState.paused:
       case AppLifecycleState.inactive:
         _player!.pause();
+        _saveProgress(); // 保存进度
         break;
       case AppLifecycleState.resumed:
         _player!.play();
+        _lastSaveTime = DateTime.now();
+        _lastSavePosition = _player!.state.position.inSeconds;
         break;
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:
@@ -285,6 +346,8 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _restoreOrientation();
+    _saveProgress(); // 退出前保存进度
+    _saveTimer?.cancel();
     _player?.dispose();
     _pageController.dispose();
     super.dispose();
@@ -312,21 +375,17 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                 isLoading: _isLoadingVideo && index == _currentIndex,
                 hasError: _hasError && index == _currentIndex,
                 errorMessage: _errorMessage,
-                onTap: _togglePlayPause,
-                onDoubleTap: () {
-                  // 双击点赞效果
-                },
-                onNext: _nextVideo,
-                onPrevious: _previousVideo,
                 onRetry: () => _loadAndPlayVideo(index),
                 onEpisodeTap: _toggleEpisodeSelector,
+                onPrevious: _previousVideo,
+                onNext: _nextVideo,
                 currentIndex: _currentIndex,
                 totalCount: _videoItems.length,
               );
             },
           ),
           
-          // 顶部导航栏
+          // 顶部导航栏（简化版）
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -348,13 +407,6 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  // 选集按钮
-                  if (_videoItems.length > 1)
-                    IconButton(
-                      icon: const Icon(Icons.playlist_play, color: Colors.white),
-                      onPressed: _toggleEpisodeSelector,
-                      tooltip: '选集',
-                    ),
                 ],
               ),
             ),
@@ -362,7 +414,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
           
           // 页码指示
           Positioned(
-            top: MediaQuery.of(context).padding.top + 60,
+            top: MediaQuery.of(context).padding.top + 50,
             right: 16,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -520,12 +572,10 @@ class _VideoPage extends StatelessWidget {
   final bool isLoading;
   final bool hasError;
   final String? errorMessage;
-  final VoidCallback onTap;
-  final VoidCallback onDoubleTap;
-  final VoidCallback onNext;
-  final VoidCallback onPrevious;
   final VoidCallback onRetry;
   final VoidCallback onEpisodeTap;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
   final int currentIndex;
   final int totalCount;
 
@@ -537,12 +587,10 @@ class _VideoPage extends StatelessWidget {
     required this.isLoading,
     required this.hasError,
     this.errorMessage,
-    required this.onTap,
-    required this.onDoubleTap,
-    required this.onNext,
-    required this.onPrevious,
     required this.onRetry,
     required this.onEpisodeTap,
+    required this.onPrevious,
+    required this.onNext,
     required this.currentIndex,
     required this.totalCount,
   });
@@ -552,17 +600,19 @@ class _VideoPage extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-          // 视频播放器
+        // 视频播放器
         if (isCurrentPage && video.url != null)
-          GestureDetector(
-            onTap: onTap,
-            onDoubleTap: onDoubleTap,
-            child: Video(
-              controller: videoController,
-              controls: (state) => VerticalPlayerControls(
-                player: player,
-                state: state,
-              ),
+          Video(
+            controller: videoController,
+            controls: (state) => VerticalPlayerControls(
+              player: player,
+              state: state,
+              onPrevious: currentIndex > 0 ? onPrevious : null,
+              onNext: currentIndex < totalCount - 1 ? onNext : null,
+              onEpisodeTap: totalCount > 1 ? onEpisodeTap : null,
+              hasPrevious: currentIndex > 0,
+              hasNext: currentIndex < totalCount - 1,
+              hasEpisodes: totalCount > 1,
             ),
           )
         else
@@ -631,12 +681,12 @@ class _VideoPage extends StatelessWidget {
             ),
           ),
         
-        // 视频信息（底部）
+        // 视频信息（底部左侧）
         if (isCurrentPage && !hasError && video.url != null)
           Positioned(
             left: 16,
-            right: 16,
-            bottom: 100,
+            right: 80, // 留出右边选集按钮的空间
+            bottom: 120,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -682,30 +732,15 @@ class _VideoPage extends StatelessWidget {
             ),
           ),
         
-        // 右侧操作栏（简化版 - 只保留上一集/下一集按钮）
+        // 右侧悬浮选集按钮（更明显的入口）
         if (isCurrentPage && !hasError && video.url != null && totalCount > 1)
           Positioned(
-            right: 12,
-            bottom: 120,
-            child: Column(
-              children: [
-                // 上一集
-                if (currentIndex > 0)
-                  _ActionButton(
-                    icon: Icons.skip_previous,
-                    label: '',
-                    onTap: onPrevious,
-                  ),
-                if (currentIndex > 0)
-                  const SizedBox(height: 16),
-                // 下一集
-                if (currentIndex < totalCount - 1)
-                  _ActionButton(
-                    icon: Icons.skip_next,
-                    label: '',
-                    onTap: onNext,
-                  ),
-              ],
+            right: 16,
+            bottom: 140,
+            child: _FloatingEpisodeButton(
+              currentIndex: currentIndex,
+              totalCount: totalCount,
+              onTap: onEpisodeTap,
             ),
           ),
       ],
@@ -713,15 +748,15 @@ class _VideoPage extends StatelessWidget {
   }
 }
 
-/// 操作按钮
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
+/// 悬浮选集按钮
+class _FloatingEpisodeButton extends StatelessWidget {
+  final int currentIndex;
+  final int totalCount;
   final VoidCallback onTap;
 
-  const _ActionButton({
-    required this.icon,
-    required this.label,
+  const _FloatingEpisodeButton({
+    required this.currentIndex,
+    required this.totalCount,
     required this.onTap,
   });
 
@@ -729,38 +764,32 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.3),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withOpacity(0.6),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white30, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.playlist_play,
               color: Colors.white,
-              size: 28,
+              size: 20,
             ),
-          ),
-          if (label.isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(width: 6),
             Text(
-              label,
+              '${currentIndex + 1}/$totalCount',
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 12,
-                shadows: [
-                  Shadow(
-                    offset: Offset(1, 1),
-                    blurRadius: 2,
-                    color: Colors.black54,
-                  ),
-                ],
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
