@@ -1191,10 +1191,12 @@ class _VideoPage extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         // 视频播放器 - 不使用内置 controls，我们自己管理
+        // 使用 BoxFit.cover 让视频全屏填充，裁剪掉黑边
         if (isCurrentPage && video.url != null)
           Video(
             controller: videoController,
             controls: NoVideoControls, // 使用空的 controls
+            fit: BoxFit.cover, // 全屏填充，无黑边
           )
         else
           Container(
