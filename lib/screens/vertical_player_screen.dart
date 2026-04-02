@@ -192,6 +192,14 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
         final cover = playData['cover'] ?? '';
         
         // 构建所有集数的视频列表
+        // 检查 vod_play_from，如果是来源标识符（如 wwm3u8），显示为"短剧"
+        String sourceName = playData['vod_play_from'] ?? '短剧';
+        if (sourceName.toLowerCase().contains('m3u8') || 
+            sourceName.length < 3 || 
+            RegExp(r'^[a-zA-Z0-9]+$').hasMatch(sourceName)) {
+          sourceName = '短剧';
+        }
+        
         _videoItems = urls.map((item) {
           return _VideoItem(
             id: dramaId!,
@@ -199,7 +207,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
             episodeIndex: item['index'].toString(),
             url: item['url'] as String,
             cover: cover,
-            source: playData['vod_play_from'] ?? '短剧',
+            source: sourceName,
           );
         }).toList();
         

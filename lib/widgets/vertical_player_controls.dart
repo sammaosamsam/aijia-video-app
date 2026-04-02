@@ -99,7 +99,9 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
   void _onDragStart() {
     setState(() {
       _isDragging = true;
-      _dragValue = _position.inMilliseconds / _duration.inMilliseconds;
+      _dragValue = _duration.inMilliseconds > 0 
+          ? _position.inMilliseconds / _duration.inMilliseconds 
+          : 0.0;
     });
     _hideTimer?.cancel();
   }
@@ -150,167 +152,177 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
         ? (_isDragging ? _dragValue : _position.inMilliseconds / _duration.inMilliseconds)
         : 0.0;
 
+    // 使用与 mobile_player_controls.dart 相同的结构
     return Stack(
       children: [
-        // 点击区域
+        // 手势层 - 整个区域可点击切换控制栏显示
         Positioned.fill(
           child: GestureDetector(
             onTap: _toggleControls,
-            behavior: HitTestBehavior.translucent,
+            behavior: HitTestBehavior.opaque, // 使用 opaque 确保手势被正确捕获
           ),
         ),
         
         // 中心播放/暂停按钮
         Center(
-          child: AnimatedOpacity(
-            opacity: _showControls ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 200),
-            child: Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.4),
-                shape: BoxShape.circle,
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.4),
+              shape: BoxShape.circle,
+            ),
+            child: IconButton(
+              icon: Icon(
+                _isPlaying ? Icons.pause : Icons.play_arrow,
+                color: Colors.white,
+                size: 48,
               ),
-              child: IconButton(
-                icon: Icon(
-                  _isPlaying ? Icons.pause : Icons.play_arrow,
-                  color: Colors.white,
-                  size: 48,
-                ),
-                onPressed: () {
-                  if (_isPlaying) {
-                    widget.player.pause();
-                  } else {
-                    widget.player.play();
-                  }
-                },
+              onPressed: () {
+                if (_isPlaying) {
+                  widget.player.pause();
+                } else {
+                  widget.player.play();
+                }
+              },
+            ),
+          ),
+        ),
+        
+        // 底部渐变背景
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            height: 150, // 给底部留出足够空间
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: 0.7),
+                ],
               ),
             ),
           ),
         ),
         
-        // 底部控制栏（红果短剧风格）- 使用 opaque 防止手势穿透
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque, // 关键：阻止手势穿透到底层
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withOpacity(0.7),
+        // 底部控制栏（进度条 + 按钮）
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 进度条区域
+                Row(
+                  children: [
+                    // 当前时间
+                    SizedBox(
+                      width: 50,
+                      child: Text(
+                        _formatDuration(_position),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    
+                    // 进度条 - 使用 GestureDetector 包裹确保能响应手势
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (details) {
+                          // 计算点击位置对应的进度
+                          final RenderBox box = context.findRenderObject() as RenderBox;
+                          final localPosition = box.globalToLocal(details.globalPosition);
+                          final width = box.size.width;
+                          // 粗略估算进度（因为这个区域在底部）
+                          // 实际上 Slider 本身会处理这个
+                        },
+                        child: SliderTheme(
+                          data: SliderThemeData(
+                            trackHeight: 3,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6,
+                            ),
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 14,
+                            ),
+                            activeTrackColor: Colors.white,
+                            inactiveTrackColor: Colors.white30,
+                            thumbColor: Colors.white,
+                            overlayColor: Colors.white24,
+                          ),
+                          child: Slider(
+                            value: progress.clamp(0.0, 1.0),
+                            onChangeStart: (_) => _onDragStart(),
+                            onChanged: (value) => _onDragUpdate(value),
+                            onChangeEnd: (_) => _onDragEnd(),
+                          ),
+                        ),
+                      ),
+                    ),
+                    
+                    // 总时长
+                    SizedBox(
+                      width: 50,
+                      child: Text(
+                        _formatDuration(_duration),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                
+                // 集数控制栏（红果风格）
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // 进度条区域
+                    // 上一集/下一集按钮
                     Row(
                       children: [
-                        // 当前时间
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            _formatDuration(_position),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
+                        // 上一集按钮
+                        if (widget.hasPrevious)
+                          _ControlButton(
+                            icon: Icons.skip_previous,
+                            label: '上一集',
+                            onTap: widget.onPrevious,
+                          )
+                        else
+                          const SizedBox(width: 70),
                         
-                        // 进度条
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderThemeData(
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 6,
-                              ),
-                              overlayShape: const RoundSliderOverlayShape(
-                                overlayRadius: 14,
-                              ),
-                              activeTrackColor: Colors.white,
-                              inactiveTrackColor: Colors.white30,
-                              thumbColor: Colors.white,
-                              overlayColor: Colors.white24,
-                            ),
-                            child: Slider(
-                              value: progress.clamp(0.0, 1.0),
-                              onChangeStart: (_) => _onDragStart(),
-                              onChanged: (value) => _onDragUpdate(value),
-                              onChangeEnd: (_) => _onDragEnd(),
-                            ),
-                          ),
-                        ),
+                        const SizedBox(width: 8),
                         
-                        // 总时长
-                        SizedBox(
-                          width: 50,
-                          child: Text(
-                            _formatDuration(_duration),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                            textAlign: TextAlign.right,
-                          ),
-                        ),
+                        // 下一集按钮
+                        if (widget.hasNext)
+                          _ControlButton(
+                            icon: Icons.skip_next,
+                            label: '下一集',
+                            onTap: widget.onNext,
+                          )
+                        else
+                          const SizedBox(width: 70),
                       ],
                     ),
                     
-                    // 集数控制栏（红果风格）
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // 上一集/下一集按钮
-                        Row(
-                          children: [
-                            // 上一集按钮
-                            if (widget.hasPrevious)
-                              _ControlButton(
-                                icon: Icons.skip_previous,
-                                label: '上一集',
-                                onTap: widget.onPrevious,
-                              )
-                            else
-                              const SizedBox(width: 70),
-                            
-                            const SizedBox(width: 8),
-                            
-                            // 下一集按钮
-                            if (widget.hasNext)
-                              _ControlButton(
-                                icon: Icons.skip_next,
-                                label: '下一集',
-                                onTap: widget.onNext,
-                              )
-                            else
-                              const SizedBox(width: 70),
-                          ],
-                        ),
-                        
-                        // 选集按钮（更明显的样式）
-                        if (widget.hasEpisodes)
-                          _EpisodeButton(
-                            onTap: widget.onEpisodeTap,
-                          ),
-                      ],
-                    ),
+                    // 选集按钮（更明显的样式）
+                    if (widget.hasEpisodes)
+                      _EpisodeButton(
+                        onTap: widget.onEpisodeTap,
+                      ),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -335,10 +347,11 @@ class _ControlButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
+      behavior: HitTestBehavior.opaque, // 确保按钮能响应手势
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.15),
+          color: Colors.white.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
@@ -374,10 +387,11 @@ class _EpisodeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
+      behavior: HitTestBehavior.opaque, // 确保按钮能响应手势
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.red.withOpacity(0.85),
+          color: Colors.red.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Row(
