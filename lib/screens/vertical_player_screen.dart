@@ -3,29 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import '../widgets/vertical_player_controls.dart';
 import '../services/drama_service.dart';
-import '../models/video_info.dart';
 import '../models/play_record.dart';
 import '../services/page_cache_service.dart';
+import '../widgets/vertical_player_controls.dart';
 
 /// 竖屏视频播放器页面 - 参考红果短剧体验
 /// 专为短剧等竖屏视频设计
 class VerticalPlayerScreen extends StatefulWidget {
-  /// 初始播放的视频列表（VideoInfo 格式）
-  final List<VideoInfo> videos;
+  /// 短剧ID（用于获取所有集数）
+  final String dramaId;
   
-  /// 初始索引
-  final int initialIndex;
-  
-  /// 页面标题（可选）
-  final String? title;
+  /// 页面标题
+  final String title;
 
   const VerticalPlayerScreen({
     super.key,
-    required this.videos,
-    this.initialIndex = 0,
-    this.title,
+    required this.dramaId,
+    this.title = '短剧',
   });
 
   @override
@@ -33,10 +28,10 @@ class VerticalPlayerScreen extends StatefulWidget {
 }
 
 class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
-    with WidgetsBindingObserver, TickerProviderStateMixin {
+    with WidgetsBindingObserver {
   late PageController _pageController;
   late int _currentIndex;
-  late List<_VideoItem> _videoItems;
+  late List<_VideoItem> _videoItems; // 存储所有集数
   
   // 播放器相关
   Player? _player;
@@ -50,34 +45,31 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   
   // 选集相关
   bool _showEpisodeSelector = false;
-  Map<String, dynamic>? _dramaDetail; // 短剧详情（包含集数列表）
   
   // 播放记录保存相关
   Timer? _saveTimer;
   DateTime? _lastSaveTime;
   int _lastSavePosition = 0;
+  
+  // Stream subscriptions - 用于正确清理（防止闪退）
+  StreamSubscription? _playingSubscription;
+  StreamSubscription? _positionSubscription;
+  StreamSubscription? _durationSubscription;
+  StreamSubscription? _errorSubscription;
 
-  // 生命周期
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     
-    _currentIndex = widget.initialIndex;
+    _currentIndex = 0;
     _pageController = PageController(initialPage: _currentIndex);
-    
-    // 转换视频数据
-    _videoItems = widget.videos.map((v) => _VideoItem(
-      id: v.id,
-      title: v.title,
-      cover: v.cover,
-      source: v.sourceName ?? '短剧',
-    )).toList();
+    _videoItems = [];
     
     // 设置竖屏方向
     _setPortraitOrientation();
     
-    // 初始化播放器
+    // 初始化播放器并加载集数
     _initializePlayer();
   }
 
@@ -99,18 +91,32 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   }
 
   Future<void> _initializePlayer() async {
-    if (_videoItems.isEmpty) return;
+    // 先加载所有集数
+    await _loadAllEpisodes();
     
+    if (_videoItems.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _hasError = true;
+          _errorMessage = '暂无播放资源';
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+    
+    // 创建播放器
     _player = Player();
     _videoController = VideoController(_player!);
     
-    _player!.stream.playing.listen((playing) {
+    // 设置 stream listeners（保存 subscription 用于清理 - 防止闪退）
+    _playingSubscription = _player!.stream.playing.listen((playing) {
       if (mounted) {
         setState(() => _isPlaying = playing);
       }
     });
     
-    _player!.stream.position.listen((pos) {
+    _positionSubscription = _player!.stream.position.listen((pos) {
       if (mounted) {
         setState(() {});
         // 定期保存播放进度（每30秒）
@@ -118,7 +124,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       }
     });
     
-    _player!.stream.duration.listen((duration) {
+    _durationSubscription = _player!.stream.duration.listen((duration) {
       if (mounted && duration != Duration.zero) {
         setState(() {
           _isLoading = false;
@@ -128,7 +134,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       }
     });
     
-    _player!.stream.error.listen((error) {
+    _errorSubscription = _player!.stream.error.listen((error) {
       if (mounted) {
         setState(() {
           _hasError = true;
@@ -147,8 +153,37 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     }
   }
 
+  /// 加载一部短剧的所有集数
+  Future<void> _loadAllEpisodes() async {
+    try {
+      final playData = await DramaService.getPlayUrls(widget.dramaId);
+      
+      if (playData != null && playData['urls'] != null) {
+        final urls = playData['urls'] as List;
+        final dramaName = playData['name'] ?? widget.title;
+        final cover = playData['cover'] ?? '';
+        
+        // 构建所有集数的视频列表
+        _videoItems = urls.map((item) {
+          return _VideoItem(
+            id: widget.dramaId,
+            title: '$dramaName 第${item['index']}集',
+            episodeIndex: item['index'].toString(),
+            url: item['url'] as String,
+            cover: cover,
+            source: playData['vod_play_from'] ?? '短剧',
+          );
+        }).toList();
+        
+        debugPrint('Loaded ${_videoItems.length} episodes for drama: $dramaName');
+      }
+    } catch (e) {
+      debugPrint('Load all episodes error: $e');
+    }
+  }
+
   Future<void> _loadAndPlayVideo(int index) async {
-    if (index < 0 || index >= _videoItems.length) return;
+    if (index < 0 || index >= _videoItems.length || _player == null) return;
     
     setState(() {
       _isLoadingVideo = true;
@@ -160,25 +195,7 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     final video = _videoItems[index];
     
     try {
-      // 获取播放链接
-      final playUrls = await DramaService.getAllPlayUrls(video.id);
-      
-      if (playUrls.isEmpty) {
-        if (mounted) {
-          setState(() {
-            _hasError = true;
-            _errorMessage = '暂无播放资源';
-            _isLoading = false;
-            _isLoadingVideo = false;
-          });
-        }
-        return;
-      }
-      
-      // 更新视频URL
-      video.url = playUrls.first;
-      
-      if (_player != null) {
+      if (_player != null && video.url != null) {
         await _player!.open(
           Media(video.url!),
           play: true,
@@ -188,9 +205,6 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
       // 重置保存状态
       _lastSaveTime = DateTime.now();
       _lastSavePosition = 0;
-      
-      // 加载短剧详情（用于选集）
-      _loadDramaDetail(video.id);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -200,19 +214,6 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
           _isLoadingVideo = false;
         });
       }
-    }
-  }
-
-  Future<void> _loadDramaDetail(String dramaId) async {
-    try {
-      final detail = await DramaService.getDramaDetail(dramaId);
-      if (mounted && detail != null) {
-        setState(() {
-          _dramaDetail = detail;
-        });
-      }
-    } catch (e) {
-      debugPrint('Load drama detail error: $e');
     }
   }
 
@@ -344,6 +345,12 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
 
   @override
   void dispose() {
+    // 取消所有 stream subscriptions（防止闪退 - Callback invoked after deleted）
+    _playingSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _errorSubscription?.cancel();
+    
     WidgetsBinding.instance.removeObserver(this);
     _restoreOrientation();
     _saveProgress(); // 退出前保存进度
@@ -395,18 +402,17 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                     icon: const Icon(Icons.arrow_back, color: Colors.white),
                     onPressed: () => Navigator.pop(context),
                   ),
-                  if (widget.title != null)
-                    Expanded(
-                      child: Text(
-                        widget.title!,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
                       ),
+                      overflow: TextOverflow.ellipsis,
                     ),
+                  ),
                 ],
               ),
             ),
@@ -447,17 +453,19 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   }
 }
 
-/// 视频数据项
+/// 视频数据项（包含集数信息）
 class _VideoItem {
   final String id;
   final String title;
-  String? url;
+  final String episodeIndex; // 集数索引（如 "01", "02"）
+  final String? url;
   final String? cover;
   final String? source;
 
   _VideoItem({
     required this.id,
     required this.title,
+    required this.episodeIndex,
     this.url,
     this.cover,
     this.source,
@@ -503,9 +511,9 @@ class _EpisodeSelector extends StatelessWidget {
                   // 标题栏
                   Row(
                     children: [
-                      const Text(
-                        '选集播放',
-                        style: TextStyle(
+                      Text(
+                        '选集播放 ($totalCount集)',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -600,11 +608,11 @@ class _VideoPage extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 视频播放器
+        // 视频播放器 - 使用 Video widget 并传入自定义 controls
         if (isCurrentPage && video.url != null)
           Video(
             controller: videoController,
-            controls: (state) => VerticalPlayerControls(
+            controls: (VideoState state) => VerticalPlayerControls(
               player: player,
               state: state,
               onPrevious: currentIndex > 0 ? onPrevious : null,
@@ -717,7 +725,7 @@ class _VideoPage extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.8),
+                      color: Colors.red.withValues(alpha: 0.8),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -767,7 +775,7 @@ class _FloatingEpisodeButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.6),
+          color: Colors.black.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: Colors.white30, width: 1),
         ),

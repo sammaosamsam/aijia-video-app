@@ -190,123 +190,126 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
           ),
         ),
         
-        // 底部控制栏（红果短剧风格）
+        // 底部控制栏（红果短剧风格）- 使用 opaque 防止手势穿透
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  Colors.black.withOpacity(0.7),
-                ],
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque, // 关键：阻止手势穿透到底层
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withOpacity(0.7),
+                  ],
+                ),
               ),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 进度条区域
-                  Row(
-                    children: [
-                      // 当前时间
-                      SizedBox(
-                        width: 50,
-                        child: Text(
-                          _formatDuration(_position),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      
-                      // 进度条
-                      Expanded(
-                        child: SliderTheme(
-                          data: SliderThemeData(
-                            trackHeight: 3,
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 进度条区域
+                    Row(
+                      children: [
+                        // 当前时间
+                        SizedBox(
+                          width: 50,
+                          child: Text(
+                            _formatDuration(_position),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
                             ),
-                            overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 14,
+                          ),
+                        ),
+                        
+                        // 进度条
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderThemeData(
+                              trackHeight: 3,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 6,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 14,
+                              ),
+                              activeTrackColor: Colors.white,
+                              inactiveTrackColor: Colors.white30,
+                              thumbColor: Colors.white,
+                              overlayColor: Colors.white24,
                             ),
-                            activeTrackColor: Colors.white,
-                            inactiveTrackColor: Colors.white30,
-                            thumbColor: Colors.white,
-                            overlayColor: Colors.white24,
-                          ),
-                          child: Slider(
-                            value: progress.clamp(0.0, 1.0),
-                            onChangeStart: (_) => _onDragStart(),
-                            onChanged: (value) => _onDragUpdate(value),
-                            onChangeEnd: (_) => _onDragEnd(),
+                            child: Slider(
+                              value: progress.clamp(0.0, 1.0),
+                              onChangeStart: (_) => _onDragStart(),
+                              onChanged: (value) => _onDragUpdate(value),
+                              onChangeEnd: (_) => _onDragEnd(),
+                            ),
                           ),
                         ),
-                      ),
-                      
-                      // 总时长
-                      SizedBox(
-                        width: 50,
-                        child: Text(
-                          _formatDuration(_duration),
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
+                        
+                        // 总时长
+                        SizedBox(
+                          width: 50,
+                          child: Text(
+                            _formatDuration(_duration),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                            textAlign: TextAlign.right,
                           ),
-                          textAlign: TextAlign.right,
                         ),
-                      ),
-                    ],
-                  ),
-                  
-                  // 集数控制栏（红果风格）
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // 上一集/下一集按钮
-                      Row(
-                        children: [
-                          // 上一集按钮
-                          if (widget.hasPrevious)
-                            _ControlButton(
-                              icon: Icons.skip_previous,
-                              label: '上一集',
-                              onTap: widget.onPrevious,
-                            )
-                          else
-                            const SizedBox(width: 70),
-                          
-                          const SizedBox(width: 8),
-                          
-                          // 下一集按钮
-                          if (widget.hasNext)
-                            _ControlButton(
-                              icon: Icons.skip_next,
-                              label: '下一集',
-                              onTap: widget.onNext,
-                            )
-                          else
-                            const SizedBox(width: 70),
-                        ],
-                      ),
-                      
-                      // 选集按钮（更明显的样式）
-                      if (widget.hasEpisodes)
-                        _EpisodeButton(
-                          onTap: widget.onEpisodeTap,
+                      ],
+                    ),
+                    
+                    // 集数控制栏（红果风格）
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // 上一集/下一集按钮
+                        Row(
+                          children: [
+                            // 上一集按钮
+                            if (widget.hasPrevious)
+                              _ControlButton(
+                                icon: Icons.skip_previous,
+                                label: '上一集',
+                                onTap: widget.onPrevious,
+                              )
+                            else
+                              const SizedBox(width: 70),
+                            
+                            const SizedBox(width: 8),
+                            
+                            // 下一集按钮
+                            if (widget.hasNext)
+                              _ControlButton(
+                                icon: Icons.skip_next,
+                                label: '下一集',
+                                onTap: widget.onNext,
+                              )
+                            else
+                              const SizedBox(width: 70),
+                          ],
                         ),
-                    ],
-                  ),
-                ],
+                        
+                        // 选集按钮（更明显的样式）
+                        if (widget.hasEpisodes)
+                          _EpisodeButton(
+                            onTap: widget.onEpisodeTap,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

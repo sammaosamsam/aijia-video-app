@@ -161,14 +161,13 @@ class _DramaScreenState extends State<DramaScreen> {
   }
 
   void _onDramTap(VideoInfo videoInfo) {
-    // 获取当前分类下的所有短剧列表，用于竖屏播放器的上下滑动切换
+    // 传递短剧ID和标题，播放器会自动加载所有集数
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => VerticalPlayerScreen(
-          videos: _dramas,
-          initialIndex: _dramas.indexWhere((v) => v.id == videoInfo.id),
-          title: '短剧',
+          dramaId: videoInfo.id,
+          title: videoInfo.title,
         ),
       ),
     );
