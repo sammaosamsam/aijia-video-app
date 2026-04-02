@@ -46,6 +46,10 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   String? _errorMessage;
   bool _isLoadingVideo = false; // 加载单个视频中
   
+  // 选集相关
+  bool _showEpisodeSelector = false;
+  Map<String, dynamic>? _dramaDetail; // 短剧详情（包含集数列表）
+
   // 生命周期
   @override
   void initState() {
@@ -171,6 +175,9 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
           play: true,
         );
       }
+      
+      // 加载短剧详情（用于选集）
+      _loadDramaDetail(video.id);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -180,6 +187,19 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
           _isLoadingVideo = false;
         });
       }
+    }
+  }
+
+  Future<void> _loadDramaDetail(String dramaId) async {
+    try {
+      final detail = await DramaService.getDramaDetail(dramaId);
+      if (mounted && detail != null) {
+        setState(() {
+          _dramaDetail = detail;
+        });
+      }
+    } catch (e) {
+      debugPrint('Load drama detail error: $e');
     }
   }
 
@@ -212,6 +232,31 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
   void _previousVideo() {
     if (_currentIndex > 0) {
       _pageController.previousPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+  
+  /// 切换选集面板显示
+  void _toggleEpisodeSelector() {
+    setState(() {
+      _showEpisodeSelector = !_showEpisodeSelector;
+    });
+  }
+  
+  /// 跳转到指定集数
+  Future<void> _jumpToEpisode(int index) async {
+    if (index < 0 || index >= _videoItems.length) return;
+    
+    setState(() {
+      _showEpisodeSelector = false;
+    });
+    
+    // 使用 PageController 切换到指定页面
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        index,
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
       );
@@ -274,6 +319,9 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                 onNext: _nextVideo,
                 onPrevious: _previousVideo,
                 onRetry: () => _loadAndPlayVideo(index),
+                onEpisodeTap: _toggleEpisodeSelector,
+                currentIndex: _currentIndex,
+                totalCount: _videoItems.length,
               );
             },
           ),
@@ -300,14 +348,13 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  const Spacer(),
-                  // 更多按钮
-                  IconButton(
-                    icon: const Icon(Icons.more_vert, color: Colors.white),
-                    onPressed: () {
-                      // 显示更多选项
-                    },
-                  ),
+                  // 选集按钮
+                  if (_videoItems.length > 1)
+                    IconButton(
+                      icon: const Icon(Icons.playlist_play, color: Colors.white),
+                      onPressed: _toggleEpisodeSelector,
+                      tooltip: '选集',
+                    ),
                 ],
               ),
             ),
@@ -332,6 +379,16 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
               ),
             ),
           ),
+          
+          // 选集面板
+          if (_showEpisodeSelector)
+            _EpisodeSelector(
+              currentIndex: _currentIndex,
+              totalCount: _videoItems.length,
+              titles: _videoItems.map((v) => v.title).toList(),
+              onEpisodeSelected: _jumpToEpisode,
+              onClose: _toggleEpisodeSelector,
+            ),
         ],
       ),
     );
@@ -355,6 +412,105 @@ class _VideoItem {
   });
 }
 
+/// 选集面板组件
+class _EpisodeSelector extends StatelessWidget {
+  final int currentIndex;
+  final int totalCount;
+  final List<String> titles;
+  final Function(int) onEpisodeSelected;
+  final VoidCallback onClose;
+
+  const _EpisodeSelector({
+    required this.currentIndex,
+    required this.totalCount,
+    required this.titles,
+    required this.onEpisodeSelected,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onClose,
+      child: Container(
+        color: Colors.black54,
+        child: Center(
+          child: GestureDetector(
+            onTap: () {}, // 防止点击穿透
+            child: Container(
+              margin: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.grey[900],
+                borderRadius: BorderRadius.circular(16),
+              ),
+              constraints: const BoxConstraints(maxHeight: 400),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 标题栏
+                  Row(
+                    children: [
+                      const Text(
+                        '选集播放',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                        onPressed: onClose,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // 集数列表
+                  Flexible(
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 5,
+                        childAspectRatio: 1.5,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemCount: totalCount,
+                      itemBuilder: (context, index) {
+                        final isSelected = index == currentIndex;
+                        return GestureDetector(
+                          onTap: () => onEpisodeSelected(index),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isSelected ? Colors.red : Colors.grey[800],
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${index + 1}',
+                              style: TextStyle(
+                                color: isSelected ? Colors.white : Colors.white70,
+                                fontSize: 14,
+                                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 单个视频页面
 class _VideoPage extends StatelessWidget {
   final _VideoItem video;
@@ -369,6 +525,9 @@ class _VideoPage extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onPrevious;
   final VoidCallback onRetry;
+  final VoidCallback onEpisodeTap;
+  final int currentIndex;
+  final int totalCount;
 
   const _VideoPage({
     required this.video,
@@ -383,6 +542,9 @@ class _VideoPage extends StatelessWidget {
     required this.onNext,
     required this.onPrevious,
     required this.onRetry,
+    required this.onEpisodeTap,
+    required this.currentIndex,
+    required this.totalCount,
   });
 
   @override
@@ -473,7 +635,7 @@ class _VideoPage extends StatelessWidget {
         if (isCurrentPage && !hasError && video.url != null)
           Positioned(
             left: 16,
-            right: 80,
+            right: 16,
             bottom: 100,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -520,47 +682,29 @@ class _VideoPage extends StatelessWidget {
             ),
           ),
         
-        // 右侧操作栏（类似抖音）
-        if (isCurrentPage && !hasError && video.url != null)
+        // 右侧操作栏（简化版 - 只保留上一集/下一集按钮）
+        if (isCurrentPage && !hasError && video.url != null && totalCount > 1)
           Positioned(
             right: 12,
             bottom: 120,
             child: Column(
               children: [
-                // 头像（占位）
-                _ActionButton(
-                  icon: Icons.person,
-                  label: '',
-                  onTap: () {},
-                ),
-                const SizedBox(height: 20),
-                // 点赞
-                _ActionButton(
-                  icon: Icons.favorite_border,
-                  label: '赞',
-                  onTap: () {},
-                ),
-                const SizedBox(height: 20),
-                // 评论
-                _ActionButton(
-                  icon: Icons.chat_bubble_outline,
-                  label: '评论',
-                  onTap: () {},
-                ),
-                const SizedBox(height: 20),
-                // 收藏
-                _ActionButton(
-                  icon: Icons.bookmark_border,
-                  label: '收藏',
-                  onTap: () {},
-                ),
-                const SizedBox(height: 20),
-                // 分享
-                _ActionButton(
-                  icon: Icons.share,
-                  label: '分享',
-                  onTap: () {},
-                ),
+                // 上一集
+                if (currentIndex > 0)
+                  _ActionButton(
+                    icon: Icons.skip_previous,
+                    label: '',
+                    onTap: onPrevious,
+                  ),
+                if (currentIndex > 0)
+                  const SizedBox(height: 16),
+                // 下一集
+                if (currentIndex < totalCount - 1)
+                  _ActionButton(
+                    icon: Icons.skip_next,
+                    label: '',
+                    onTap: onNext,
+                  ),
               ],
             ),
           ),

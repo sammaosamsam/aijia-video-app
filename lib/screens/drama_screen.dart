@@ -7,7 +7,7 @@ import '../widgets/pulsing_dots_indicator.dart';
 import '../widgets/filter_pill_hover.dart';
 import '../utils/device_utils.dart';
 import '../utils/font_utils.dart';
-import 'player_screen.dart';
+import 'vertical_player_screen.dart';
 
 class DramaScreen extends StatefulWidget {
   const DramaScreen({super.key});
@@ -161,15 +161,14 @@ class _DramaScreenState extends State<DramaScreen> {
   }
 
   void _onDramTap(VideoInfo videoInfo) {
+    // 获取当前分类下的所有短剧列表，用于竖屏播放器的上下滑动切换
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => PlayerScreen(
-          source: 'drama',
-          id: videoInfo.id,
-          title: videoInfo.title,
-          stype: 'drama',
-          year: videoInfo.year,
+        builder: (context) => VerticalPlayerScreen(
+          videos: _dramas,
+          initialIndex: _dramas.indexWhere((v) => v.id == videoInfo.id),
+          title: '短剧',
         ),
       ),
     );
