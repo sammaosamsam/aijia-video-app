@@ -676,8 +676,8 @@ class _VideoItem {
   });
 }
 
-/// 底部控制栏 - 使用 Material 提升触摸响应
-class _BottomControls extends StatelessWidget {
+/// 底部控制栏 - 使用 ValueListenableBuilder 避免 StreamBuilder 的生命周期问题
+class _BottomControls extends StatefulWidget {
   final Player player;
   final bool hasPrevious;
   final bool hasNext;
@@ -697,96 +697,132 @@ class _BottomControls extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<Duration>(
-      stream: player.stream.position,
-      initialData: player.state.position,
-      builder: (context, positionSnapshot) {
-        return StreamBuilder<Duration>(
-          stream: player.stream.duration,
-          initialData: player.state.duration,
-          builder: (context, durationSnapshot) {
-            final position = positionSnapshot.data ?? Duration.zero;
-            final duration = durationSnapshot.data ?? Duration.zero;
-            
-            final progress = duration.inMilliseconds > 0
-                ? position.inMilliseconds / duration.inMilliseconds
-                : 0.0;
+  State<_BottomControls> createState() => _BottomControlsState();
+}
 
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.8),
-                  ],
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+class _BottomControlsState extends State<_BottomControls> {
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  bool _isDisposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _setupListeners();
+  }
+
+  void _setupListeners() {
+    // 使用 player.stream.position，但添加生命周期检查
+    widget.player.stream.position.listen((pos) {
+      if (!_isDisposed && mounted) {
+        setState(() => _position = pos);
+      }
+    }, onError: (e) {
+      debugPrint('_BottomControls position stream error: $e');
+    });
+
+    widget.player.stream.duration.listen((dur) {
+      if (!_isDisposed && mounted) {
+        setState(() => _duration = dur);
+      }
+    }, onError: (e) {
+      debugPrint('_BottomControls duration stream error: $e');
+    });
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
+  String _formatDuration(Duration duration) {
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes.remainder(60);
+    final seconds = duration.inSeconds.remainder(60);
+    
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    }
+    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _duration.inMilliseconds > 0
+        ? _position.inMilliseconds / _duration.inMilliseconds
+        : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.8),
+          ],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 进度条区域
+          _ProgressBar(
+            progress: progress,
+            position: _position,
+            duration: _duration,
+            onSeek: (value) {
+              final newPosition = Duration(
+                milliseconds: (value * _duration.inMilliseconds).round(),
+              );
+              widget.player.seek(newPosition);
+            },
+          ),
+          
+          const SizedBox(height: 8),
+          
+          // 集数控制栏
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // 上一集/下一集按钮
+              Row(
                 children: [
-                  // 进度条区域
-                  _ProgressBar(
-                    progress: progress,
-                    position: position,
-                    duration: duration,
-                    onSeek: (value) {
-                      final newPosition = Duration(
-                        milliseconds: (value * duration.inMilliseconds).round(),
-                      );
-                      player.seek(newPosition);
-                    },
-                  ),
+                  // 上一集按钮
+                  if (widget.hasPrevious)
+                    _ControlButton(
+                      icon: Icons.skip_previous,
+                      label: '上一集',
+                      onTap: widget.onPrevious,
+                    )
+                  else
+                    const SizedBox(width: 70),
                   
-                  const SizedBox(height: 8),
+                  const SizedBox(width: 8),
                   
-                  // 集数控制栏
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // 上一集/下一集按钮
-                      Row(
-                        children: [
-                          // 上一集按钮
-                          if (hasPrevious)
-                            _ControlButton(
-                              icon: Icons.skip_previous,
-                              label: '上一集',
-                              onTap: onPrevious,
-                            )
-                          else
-                            const SizedBox(width: 70),
-                          
-                          const SizedBox(width: 8),
-                          
-                          // 下一集按钮
-                          if (hasNext)
-                            _ControlButton(
-                              icon: Icons.skip_next,
-                              label: '下一集',
-                              onTap: onNext,
-                            )
-                          else
-                            const SizedBox(width: 70),
-                        ],
-                      ),
-                      
-                      // 选集按钮
-                      if (hasEpisodes)
-                        _EpisodeButton(
-                          onTap: onEpisodeTap,
-                        ),
-                    ],
-                  ),
+                  // 下一集按钮
+                  if (widget.hasNext)
+                    _ControlButton(
+                      icon: Icons.skip_next,
+                      label: '下一集',
+                      onTap: widget.onNext,
+                    )
+                  else
+                    const SizedBox(width: 70),
                 ],
               ),
-            );
-          },
-        );
-      },
+              
+              // 选集按钮
+              if (widget.hasEpisodes)
+                _EpisodeButton(
+                  onTap: widget.onEpisodeTap,
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
