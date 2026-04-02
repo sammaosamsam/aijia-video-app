@@ -779,6 +779,7 @@ class _BottomControlsState extends State<_BottomControls> {
         children: [
           // 进度条区域
           _ProgressBar(
+            player: widget.player,
             progress: progress,
             position: _position,
             duration: _duration,
@@ -838,12 +839,14 @@ class _BottomControlsState extends State<_BottomControls> {
 
 /// 进度条组件 - 使用 GestureDetector 实现
 class _ProgressBar extends StatefulWidget {
+  final Player player;
   final double progress;
   final Duration position;
   final Duration duration;
   final Function(double) onSeek;
 
   const _ProgressBar({
+    required this.player,
     required this.progress,
     required this.position,
     required this.duration,
@@ -857,6 +860,7 @@ class _ProgressBar extends StatefulWidget {
 class _ProgressBarState extends State<_ProgressBar> {
   bool _isDragging = false;
   double _dragValue = 0.0;
+  Duration _lastKnownDuration = Duration.zero; // 缓存 duration
 
   String _formatDuration(Duration duration) {
     final hours = duration.inHours;
@@ -871,36 +875,65 @@ class _ProgressBarState extends State<_ProgressBar> {
 
   @override
   Widget build(BuildContext context) {
+    // 缓存 duration 以便在拖动时使用
+    if (widget.duration != Duration.zero) {
+      _lastKnownDuration = widget.duration;
+    }
+    
     // 使用当前拖动值或当前进度
+    // 如果是拖动结束后的第一帧（_isDragging刚被设为false），也显示实际进度
     final displayProgress = _isDragging ? _dragValue : widget.progress;
     
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        if (width <= 0) return const SizedBox.shrink();
+        
         final progressWidth = displayProgress.clamp(0.0, 1.0) * width;
         
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onHorizontalDragStart: (details) {
+            final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
             setState(() {
               _isDragging = true;
-              _dragValue = (details.localPosition.dx / width).clamp(0.0, 1.0);
+              _dragValue = value;
             });
           },
           onHorizontalDragUpdate: (details) {
+            final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
             setState(() {
-              _dragValue = (details.localPosition.dx / width).clamp(0.0, 1.0);
+              _dragValue = value;
             });
           },
           onHorizontalDragEnd: (details) {
-            widget.onSeek(_dragValue);
-            setState(() {
-              _isDragging = false;
+            // 使用缓存的 duration 来计算目标位置（更可靠）
+            final targetDuration = _lastKnownDuration.inMilliseconds > 0 
+                ? _lastKnownDuration 
+                : widget.duration;
+            final newPosition = Duration(
+              milliseconds: (_dragValue * targetDuration.inMilliseconds).round(),
+            );
+            widget.player.seek(newPosition);
+            // 延迟重置拖动状态，让 seek 完成后再显示实际进度
+            Future.delayed(const Duration(milliseconds: 100), () {
+              if (mounted) {
+                setState(() {
+                  _isDragging = false;
+                });
+              }
             });
           },
           onTapDown: (details) {
+            // 使用缓存的 duration 来计算目标位置
+            final targetDuration = _lastKnownDuration.inMilliseconds > 0 
+                ? _lastKnownDuration 
+                : widget.duration;
             final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
-            widget.onSeek(value);
+            final newPosition = Duration(
+              milliseconds: (value * targetDuration.inMilliseconds).round(),
+            );
+            widget.player.seek(newPosition);
           },
           child: Container(
             height: 32,
