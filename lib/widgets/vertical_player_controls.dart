@@ -153,17 +153,10 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
         : 0.0;
 
     // 使用与 mobile_player_controls.dart 相同的结构
+    // 关键：底部控制栏放在手势层之前，这样在 Stack 中它会显示在更高的层级
     return Stack(
       children: [
-        // 手势层 - 整个区域可点击切换控制栏显示
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: _toggleControls,
-            behavior: HitTestBehavior.opaque, // 使用 opaque 确保手势被正确捕获
-          ),
-        ),
-        
-        // 中心播放/暂停按钮
+        // 中心播放/暂停按钮（最底层）
         Center(
           child: Container(
             width: 72,
@@ -209,7 +202,7 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
           ),
         ),
         
-        // 底部控制栏（进度条 + 按钮）
+        // 底部控制栏（进度条 + 按钮）- 放在手势层之前，在 Stack 中显示在更高层级
         SafeArea(
           top: false,
           child: Padding(
@@ -232,39 +225,15 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
                       ),
                     ),
                     
-                    // 进度条 - 使用 GestureDetector 包裹确保能响应手势
+                    // 进度条 - 使用自定义手势检测确保能响应
                     Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: (details) {
-                          // 计算点击位置对应的进度
-                          final RenderBox box = context.findRenderObject() as RenderBox;
-                          final localPosition = box.globalToLocal(details.globalPosition);
-                          final width = box.size.width;
-                          // 粗略估算进度（因为这个区域在底部）
-                          // 实际上 Slider 本身会处理这个
+                      child: _VideoProgressBar(
+                        progress: progress,
+                        onSeek: (value) {
+                          _onDragStart();
+                          _onDragUpdate(value);
+                          _onDragEnd();
                         },
-                        child: SliderTheme(
-                          data: SliderThemeData(
-                            trackHeight: 3,
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6,
-                            ),
-                            overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 14,
-                            ),
-                            activeTrackColor: Colors.white,
-                            inactiveTrackColor: Colors.white30,
-                            thumbColor: Colors.white,
-                            overlayColor: Colors.white24,
-                          ),
-                          child: Slider(
-                            value: progress.clamp(0.0, 1.0),
-                            onChangeStart: (_) => _onDragStart(),
-                            onChanged: (value) => _onDragUpdate(value),
-                            onChangeEnd: (_) => _onDragEnd(),
-                          ),
-                        ),
                       ),
                     ),
                     
@@ -326,7 +295,96 @@ class _VerticalPlayerControlsState extends State<VerticalPlayerControls> {
             ),
           ),
         ),
+        
+        // 手势层 - 整个区域可点击切换控制栏显示
+        // 放在最上层，但它不会拦截已经声明在下层的控件的触摸事件
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: _toggleControls,
+            behavior: HitTestBehavior.translucent, // translucent 让手势继续传递
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// 自定义进度条 - 完全使用 Flutter widget，避免原生视图的触摸问题
+class _VideoProgressBar extends StatefulWidget {
+  final double progress;
+  final Function(double) onSeek;
+
+  const _VideoProgressBar({
+    required this.progress,
+    required this.onSeek,
+  });
+
+  @override
+  State<_VideoProgressBar> createState() => _VideoProgressBarState();
+}
+
+class _VideoProgressBarState extends State<_VideoProgressBar> {
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final progressWidth = widget.progress.clamp(0.0, 1.0) * width;
+        
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (details) {
+            final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
+            widget.onSeek(value);
+          },
+          onHorizontalDragUpdate: (details) {
+            final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
+            widget.onSeek(value);
+          },
+          onTapDown: (details) {
+            final value = (details.localPosition.dx / width).clamp(0.0, 1.0);
+            widget.onSeek(value);
+          },
+          child: Container(
+            height: 24,
+            color: Colors.transparent,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                // 背景
+                Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: Colors.white30,
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+                // 进度
+                Container(
+                  height: 3,
+                  width: progressWidth,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+                // 滑块
+                Positioned(
+                  left: (progressWidth - 6).clamp(0.0, width - 12),
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
