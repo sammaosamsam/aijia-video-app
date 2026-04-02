@@ -4,7 +4,6 @@ import '../models/video_info.dart';
 import '../widgets/video_card.dart';
 import '../widgets/custom_refresh_indicator.dart';
 import '../widgets/pulsing_dots_indicator.dart';
-import '../widgets/filter_options_selector.dart';
 import '../widgets/filter_pill_hover.dart';
 import '../utils/device_utils.dart';
 import '../utils/font_utils.dart';
@@ -18,20 +17,14 @@ class DramaScreen extends StatefulWidget {
 }
 
 class _DramaScreenState extends State<DramaScreen> {
-  // 分类选项
-  final List<SelectorOption> _categoryOptions = const [
-    SelectorOption(label: '全部', value: ''),
-    SelectorOption(label: '甜宠', value: 'sweet'),
-    SelectorOption(label: '虐恋', value: 'bitter'),
-    SelectorOption(label: '都市', value: 'urban'),
-    SelectorOption(label: '古言', value: 'ancient'),
-    SelectorOption(label: '现言', value: 'modern'),
-    SelectorOption(label: '豪门', value: 'rich'),
-    SelectorOption(label: '总裁', value: 'ceo'),
-    SelectorOption(label: '穿越', value: 'time_travel'),
-  ];
+  // 动态分类（从后端加载）
+  List<Map<String, dynamic>> _categories = [];
+  bool _categoriesLoaded = false;
 
-  String _selectedCategory = '';
+  // "全部"选项固定在首位，value 为空字符串
+  static const _allOption = {'type_id': 0, 'type_name': '全部'};
+
+  String _selectedCategory = ''; // 空字符串表示"全部"
   final ScrollController _scrollController = ScrollController();
   final List<VideoInfo> _dramas = [];
   int _page = 1;
@@ -44,7 +37,7 @@ class _DramaScreenState extends State<DramaScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchDramas(isRefresh: true);
+    _loadCategories();
     _scrollController.addListener(_handleScroll);
   }
 
@@ -52,6 +45,28 @@ class _DramaScreenState extends State<DramaScreen> {
   void dispose() {
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// 从后端加载真实分类
+  Future<void> _loadCategories() async {
+    try {
+      final cats = await DramaService.getCategories();
+      if (mounted) {
+        setState(() {
+          _categories = cats;
+          _categoriesLoaded = true;
+        });
+      }
+    } catch (e) {
+      debugPrint('Load categories error: $e');
+      if (mounted) {
+        setState(() {
+          _categoriesLoaded = true;
+        });
+      }
+    }
+    // 分类加载完毕后再加载内容
+    _fetchDramas(isRefresh: true);
   }
 
   void _handleScroll() {
@@ -150,6 +165,8 @@ class _DramaScreenState extends State<DramaScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => PlayerScreen(
+          source: 'drama',
+          id: videoInfo.id,
           title: videoInfo.title,
           stype: 'drama',
           year: videoInfo.year,
@@ -222,6 +239,13 @@ class _DramaScreenState extends State<DramaScreen> {
 
   Widget _buildFilterSection() {
     final themeService = Theme.of(context);
+
+    // 构建完整分类列表：全部 + 后端返回的分类
+    final allOptions = [
+      _allOption,
+      ..._categories,
+    ];
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.all(16),
@@ -244,29 +268,49 @@ class _DramaScreenState extends State<DramaScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: _categoryOptions.map((option) {
-                final isSelected = _selectedCategory == option.value;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterPillHover(
-                    isPC: DeviceUtils.isPC(),
-                    isDefault: !isSelected,
-                    title: option.label,
-                    selectedOption: option,
-                    onTap: () {
-                      setState(() {
-                        _selectedCategory = option.value;
-                      });
-                      _fetchDramas(isRefresh: true);
-                    },
+          // 分类尚未加载完显示骨架
+          if (!_categoriesLoaded)
+            SizedBox(
+              height: 36,
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: const Color(0xFF27AE60),
                   ),
-                );
-              }).toList(),
+                ),
+              ),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: allOptions.map((option) {
+                  final typeId = option['type_id'] as int;
+                  final typeName = option['type_name'] as String;
+                  // type_id==0 代表"全部"，value 为空字符串
+                  final value = typeId == 0 ? '' : typeId.toString();
+                  final isSelected = _selectedCategory == value;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterPillHover(
+                      isPC: DeviceUtils.isPC(),
+                      isDefault: !isSelected,
+                      title: typeName,
+                      selectedOption: SelectorOption(label: typeName, value: value),
+                      onTap: () {
+                        setState(() {
+                          _selectedCategory = value;
+                        });
+                        _fetchDramas(isRefresh: true);
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
-          ),
         ],
       ),
     );

@@ -10,6 +10,7 @@ import '../services/m3u8_service.dart';
 import '../services/douban_service.dart';
 import '../services/user_data_service.dart';
 import '../services/search_service.dart';
+import '../services/drama_service.dart';
 import '../services/player_state_manager.dart';
 import '../models/search_result.dart';
 import '../models/douban_movie.dart';
@@ -2489,12 +2490,60 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// 获取视频详情
   Future<List<SearchResult>> fetchSourceDetail(String source, String id) async {
+    // 处理 drama 类型
+    if (source == 'drama' || widget.stype == 'drama') {
+      return await _fetchDramaSourceDetail(id);
+    }
+    
     // 检查是否启用本地搜索
     final isLocalSearch = await UserDataService.getLocalSearch();
     if (isLocalSearch) {
       return await SearchService.getDetailSync(source, id);
     } else {
       return await ApiService.fetchSourceDetail(source, id);
+    }
+  }
+
+  /// 获取短剧播放源详情
+  Future<List<SearchResult>> _fetchDramaSourceDetail(String dramaId) async {
+    try {
+      // 获取所有播放地址
+      final playData = await DramaService.getPlayUrls(dramaId);
+      if (playData == null || playData['urls'] == null) {
+        print('获取短剧播放地址失败');
+        return [];
+      }
+      
+      final urls = playData['urls'] as List;
+      if (urls.isEmpty) {
+        print('短剧播放地址列表为空');
+        return [];
+      }
+      
+      // 构建 episodes 和 episodesTitles
+      final episodes = <String>[];
+      final episodesTitles = <String>[];
+      for (int i = 0; i < urls.length; i++) {
+        final item = urls[i] as Map<String, dynamic>;
+        episodes.add(item['url'] as String);
+        episodesTitles.add('第${item['index']}集');
+      }
+      
+      return [
+        SearchResult(
+          id: dramaId,
+          title: playData['name'] ?? widget.title,
+          poster: playData['cover'] ?? '',
+          source: 'drama',
+          sourceName: '短剧',
+          year: '',
+          episodes: episodes,
+          episodesTitles: episodesTitles,
+        ),
+      ];
+    } catch (e) {
+      print('获取短剧详情失败: $e');
+      return [];
     }
   }
 

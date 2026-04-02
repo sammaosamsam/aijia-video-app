@@ -13,7 +13,7 @@ class FilterPillHover extends StatefulWidget {
   final bool isPC;
   final bool isDefault;
   final String title;
-  final SelectorOption selectedOption;
+  final SelectorOption? selectedOption;
   final VoidCallback onTap;
 
   const FilterPillHover({
@@ -21,7 +21,7 @@ class FilterPillHover extends StatefulWidget {
     required this.isPC,
     required this.isDefault,
     required this.title,
-    required this.selectedOption,
+    this.selectedOption,
     required this.onTap,
   });
 
@@ -59,7 +59,7 @@ class _FilterPillHoverState extends State<FilterPillHover> {
           child: Row(
             children: [
               Text(
-                widget.isDefault ? widget.title : widget.selectedOption.label,
+                widget.isDefault ? widget.title : (widget.selectedOption?.label ?? widget.title),
                 style: FontUtils.poppins(
                   fontSize: 13,
                   color: textColor,

@@ -4,8 +4,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VersionService {
-  static const String githubRepoUrl = 'https://github.com/MoonTechLab/AijiaPlayer';
-  static const String githubApiUrl = 'https://api.github.com/repos/MoonTechLab/AijiaPlayer/releases/latest';
+  static const String githubRepoUrl = 'https://github.com/sammaosamsam/aijia-video-app';
+  static const String githubApiUrl = 'https://api.github.com/repos/sammaosamsam/aijia-video-app/releases/latest';
   static const String _lastCheckKey = 'last_version_check';
   static const String _dismissedVersionKey = 'dismissed_version';
   
