@@ -97,6 +97,14 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     ]);
     // 使用 edgeToEdge 让系统状态栏显示，内容通过 SafeArea 适配
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    // 设置系统状态栏样式：深色背景配白色图标/文字（适合视频播放）
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ));
   }
 
   void _restoreOrientation() {
