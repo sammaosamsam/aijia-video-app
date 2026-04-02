@@ -95,7 +95,8 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
     ]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    // 使用 edgeToEdge 让系统状态栏显示，内容通过 SafeArea 适配
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
   void _restoreOrientation() {
@@ -630,11 +631,11 @@ class _VerticalPlayerScreenState extends State<VerticalPlayerScreen>
               ),
             ),
           
-          // 右侧悬浮选集按钮
+          // 右侧悬浮选集按钮 - 使用 SafeArea 适配底部导航栏
           if (_showControls && !_hasError && _videoItems.length > 1)
             Positioned(
               right: 16,
-              bottom: 140,
+              bottom: 140 + MediaQuery.of(context).padding.bottom,
               child: _FloatingEpisodeButton(
                 currentIndex: _currentIndex,
                 totalCount: _videoItems.length,
@@ -1242,12 +1243,12 @@ class _VideoPage extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         // 视频播放器 - 不使用内置 controls，我们自己管理
-        // 使用 BoxFit.cover 让视频全屏填充，裁剪掉黑边
+        // 使用 BoxFit.contain 保持画面完整（可能有少量黑边但不会裁切）
         if (isCurrentPage && video.url != null)
           Video(
             controller: videoController,
             controls: NoVideoControls, // 使用空的 controls
-            fit: BoxFit.cover, // 全屏填充，无黑边
+            fit: BoxFit.contain, // 保持画面完整，最大化显示
           )
         else
           Container(
