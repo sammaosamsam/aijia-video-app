@@ -732,11 +732,32 @@ class _BottomControlsState extends State<_BottomControls> {
 
     widget.player.stream.duration.listen((dur) {
       if (!_isDisposed && mounted) {
+        debugPrint('_BottomControls duration update: $dur');
         setState(() => _duration = dur);
       }
     }, onError: (e) {
       debugPrint('_BottomControls duration stream error: $e');
     });
+
+    // 尝试获取初始 duration 值（如果 stream 还没有发送）
+    _tryGetInitialDuration();
+  }
+
+  void _tryGetInitialDuration() async {
+    // 等待一小段时间让 duration stream 发送值
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (!_isDisposed && mounted && _duration == Duration.zero) {
+      // 强制获取当前值 - 使用 stream.first
+      try {
+        final playerDuration = await widget.player.stream.duration.first;
+        debugPrint('_BottomControls got initial duration from stream.first: $playerDuration');
+        if (!_isDisposed && mounted) {
+          setState(() => _duration = playerDuration);
+        }
+      } catch (e) {
+        debugPrint('_BottomControls failed to get initial duration: $e');
+      }
+    }
   }
 
   @override
