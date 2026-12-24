@@ -30,6 +30,13 @@ jobs:
       - name: Show versions
         run: flutter --version && java -version
 
+      - name: Accept Android SDK licenses and install NDK
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" "ndk;29.0.14033849"
+
       - name: Get packages
         run: flutter pub get
 
