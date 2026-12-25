@@ -1,0 +1,7 @@
+{
+  "latest_version": "2.0.19",
+  "tag_name": "v2.0.19",
+  "release_notes": "## 更新内容\n\n- 修复「检查更新」在网络异常时误报「当前已是最新版本」的问题，现在会明确提示网络失败\n- 版本检查新增多个备用源：GitHub API → Release 资产 version.json → jsDelivr CDN → raw，单个源失败自动切换\n- 更新弹窗按钮改为「立即下载更新」，点击直接下载 APK\n- 支持 IPv6 服务器地址输入（裸 IPv6 自动补方括号，缺少协议自动补 http://）\n- 包含上游 Selene-Source v1.6.8 同步更新（画中画、播放进度、豆瓣详情等修复）",
+  "download_url": "https://github.com/sammaosamsam/aijia-video-app/releases/download/v2.0.19/aijia-video-v2.0.19.apk",
+  "release_url": "https://github.com/sammaosamsam/aijia-video-app/releases/tag/v2.0.19"
+}

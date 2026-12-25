@@ -8,6 +8,7 @@ import '../services/local_mode_storage_service.dart';
 import '../services/subscription_service.dart';
 import '../utils/device_utils.dart';
 import '../utils/font_utils.dart';
+import '../utils/url_utils.dart';
 import '../widgets/windows_title_bar.dart';
 import 'home_screen.dart';
 
@@ -252,12 +253,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   String _processUrl(String url) {
-    // 去除尾部斜杠
-    String processedUrl = url.trim();
-    if (processedUrl.endsWith('/')) {
-      processedUrl = processedUrl.substring(0, processedUrl.length - 1);
-    }
-    return processedUrl;
+    // 规范化地址（去尾部斜杠、兼容裸 IPv6 补方括号）
+    return UrlUtils.normalizeServerUrl(url);
   }
 
   String _parseCookies(http.Response response) {
@@ -642,10 +639,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (value == null || value.isEmpty) {
                           return '请输入服务器地址';
                         }
-                        final uri = Uri.tryParse(value);
-                        if (uri == null ||
-                            uri.scheme.isEmpty ||
-                            uri.host.isEmpty) {
+                        if (!UrlUtils.isValidServerUrl(value)) {
                           return '请输入有效的URL地址';
                         }
                         return null;
@@ -909,10 +903,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           if (value == null || value.isEmpty) {
                             return '请输入服务器地址';
                           }
-                          final uri = Uri.tryParse(value);
-                          if (uri == null ||
-                              uri.scheme.isEmpty ||
-                              uri.host.isEmpty) {
+                          if (!UrlUtils.isValidServerUrl(value)) {
                             return '请输入有效的URL地址';
                           }
                           return null;

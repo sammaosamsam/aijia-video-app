@@ -196,20 +196,32 @@ class UpdateDialog extends StatelessWidget {
                         height: 44,
                         child: ElevatedButton.icon(
                           onPressed: () async {
-                            final url = VersionService.getReleaseUrl(
-                                versionInfo.latestVersion);
-                            final uri = Uri.parse(url);
-                            if (await canLaunchUrl(uri)) {
-                              await launchUrl(uri,
-                                  mode: LaunchMode.externalApplication);
+                            final primary = Uri.parse(versionInfo.downloadUrl);
+                            final fallback = Uri.parse(
+                                VersionService.getReleaseUrl(
+                                    versionInfo.latestVersion));
+                            var launched = false;
+                            try {
+                              if (await canLaunchUrl(primary)) {
+                                launched = await launchUrl(primary,
+                                    mode: LaunchMode.externalApplication);
+                              }
+                            } catch (_) {
+                              launched = false;
+                            }
+                            if (!launched) {
+                              if (await canLaunchUrl(fallback)) {
+                                await launchUrl(fallback,
+                                    mode: LaunchMode.externalApplication);
+                              }
                             }
                             if (context.mounted) {
                               Navigator.of(context).pop();
                             }
                           },
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          icon: const Icon(Icons.download_rounded, size: 18),
                           label: Text(
-                            '查看新版本',
+                            '立即下载更新',
                             style: FontUtils.poppins(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,

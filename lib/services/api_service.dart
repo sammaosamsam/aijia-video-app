@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'user_data_service.dart';
+import '../utils/url_utils.dart';
 import '../screens/login_screen.dart';
 import '../models/favorite_item.dart';
 import '../models/search_result.dart';
@@ -567,11 +568,8 @@ class ApiService {
         return ApiResponse.error('缺少登录信息');
       }
 
-      // 处理 URL
-      String baseUrl = serverUrl.trim();
-      if (baseUrl.endsWith('/')) {
-        baseUrl = baseUrl.substring(0, baseUrl.length - 1);
-      }
+      // 处理 URL（去尾部斜杠，兼容 IPv6 地址）
+      String baseUrl = UrlUtils.normalizeServerUrl(serverUrl);
       String loginUrl = '$baseUrl/api/login';
 
       // 发送登录请求

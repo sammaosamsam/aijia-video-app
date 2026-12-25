@@ -186,13 +186,25 @@ class _UserMenuState extends State<UserMenu> {
         );
       }
 
-      final versionInfo = await VersionService.checkForUpdate();
+      final result = await VersionService.checkForUpdateDetailed();
 
       if (!mounted) return;
 
-      if (versionInfo != null) {
+      if (result.hasUpdate) {
         // 有新版本，显示更新对话框
-        await UpdateDialog.show(context, versionInfo);
+        await UpdateDialog.show(context, result.info!);
+      } else if (result.isNetworkError) {
+        // 网络失败，明确提示，避免误报「已是最新版本」
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.message,
+              style: FontUtils.poppins(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFFf59e0b),
+            duration: const Duration(seconds: 4),
+          ),
+        );
       } else {
         // 已是最新版本
         ScaffoldMessenger.of(context).showSnackBar(
@@ -204,6 +216,10 @@ class _UserMenuState extends State<UserMenu> {
             backgroundColor: const Color(0xFF27AE60),
           ),
         );
+      }
+      if (mounted) {
+        // 关闭菜单，避免遮挡提示
+        widget.onClose?.call();
       }
     } catch (e) {
       if (mounted) {

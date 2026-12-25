@@ -66,9 +66,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
 
     try {
-      final versionInfo = await VersionService.checkForUpdate();
+      final result = await VersionService.checkForUpdateDetailed();
 
-      if (versionInfo != null && mounted) {
+      if (result.hasUpdate && mounted) {
+        final versionInfo = result.info!;
         final shouldShow = await VersionService.shouldShowUpdatePrompt(
           versionInfo.latestVersion,
         );
