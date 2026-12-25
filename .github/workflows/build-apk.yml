@@ -59,3 +59,26 @@ jobs:
           name: aijia-apk
           path: aijia-video-v*.apk
           retention-days: 7
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep "^version:" pubspec.yaml | sed 's/version: *//' | cut -d'+' -f1)
+          TAG="v${VERSION}"
+          APK="aijia-video-v${VERSION}.apk"
+          ASSETS=("$APK")
+          if [ -f version.json ]; then
+            ASSETS+=(version.json)
+            NOTES=$(python3 -c "import json;print(json.load(open('version.json',encoding='utf-8'))['release_notes'])")
+          else
+            NOTES="爱家影视 ${TAG}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，覆盖上传资产"
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --title "爱家影视 ${VERSION}" --notes "$NOTES"
+          fi
+          echo "RELEASED ${TAG}"
+
